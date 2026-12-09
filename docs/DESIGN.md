@@ -147,7 +147,81 @@ topgun-run check-server <name> [--json]
 All JSON on stdout; exit 0 only when the outcome is ok. The home defaults to `$TOPGUN_HOME/run` when that is
 set, else `~/.topgun-run`.
 
-What the runner calls in `topgun` (all JSON on stdout, exit 0 only on ok): `topgun schema --json` (the
-types of the `tracker` and `host` namespaces), `topgun tracker|host <verb> --json` (input JSON on stdin),
-and `topgun voice check --json` (text on stdin). `topgun`'s own error codes pass through inside TG-RUN-007
-or TG-RUN-003, kept as `upstreamCode`.
+What the runner calls in `topgun`: `topgun schema --json` (the types of the `tracker` and `host`
+namespaces), `topgun tracker|host <verb> --json` (input JSON on stdin), and `topgun voice check --json`
+(text on stdin). The tests use a fake `topgun` (`test/fake-topgun/topgun`) that follows this contract.
+
+**The JSON contract between `topgun` and `topgun-run`.** This block is the same, word for word, in `topgun`'s `docs/spec/RUST-CRATE.md` ("For the runner") and in `topgun-run`'s `docs/DESIGN.md` §11. Change both or neither.
+
+Every call writes one JSON value to stdout and nothing else there. Exit 0 only when the outcome is ok.
+
+*1. `topgun schema [tracker|host|all] --json`.* No stdin. Default `all`. Exit 0 with namespace → verb → `{class, description, input, output}`:
+
+```json
+{
+  "tracker": {
+    "read": {
+      "class": "read",
+      "description": "Read one ticket.",
+      "input": { "type": "object", "properties": { "key": { "type": "string" }, "fields": { "type": "array", "items": { "type": "string" } }, "comments": { "type": "integer" } }, "required": ["key"] },
+      "output": { "type": "object", "properties": { "key": { "type": "string" }, "url": { "type": "string" }, "title": { "type": "string" }, "state": { "type": "string" } }, "required": ["key", "url", "title", "state"] }
+    }
+  },
+  "host": {
+    "cr_merge": { "class": "person", "description": "Merge a change request. The person's act.", "input": { "type": "object", "properties": { "id": { "type": "integer" } }, "required": ["id"] } }
+  }
+}
+```
+
+`input` and `output` are JSON Schema objects. `output` may be absent. `class` is `read`, `write`, `colleague-write` or `person`. Verb names are exactly the verbs of CONVENTIONS §3 and §4, in snake_case. The runner offers them in camelCase (`tracker.setState`, `host.crMerge`).
+
+| Namespace | Verb | Input on stdin | Output on exit 0 | Class |
+|---|---|---|---|---|
+| tracker | `read` | `{key, fields?, comments?}` | `Ticket` | read |
+| tracker | `search` | `{state?, parent?, assignee?, label?, text?, updated_since?, limit?, cursor?}` | `{items: TicketBrief[], next_cursor}` | read |
+| tracker | `frontier` | `{parent?, label?}` | `TicketBrief[]` | read |
+| tracker | `create` | `{title, body, type, parent?, labels?, fields?}` | `{key, url}` | colleague-write |
+| tracker | `update` | `{key, title?, body?, acceptance?, labels_add?, labels_remove?}` | `Ticket` | colleague-write |
+| tracker | `comment` | `{key, body}` | `{id, url}` | colleague-write |
+| tracker | `set_state` | `{key, state}`, `state` a neutral state | `{from, to}` | write. `state: "dropped"` refuses with exit 4, TG-TRK-007 |
+| tracker | `link` | `{key, kind: "blocks" \| "blocked_by" \| "relates" \| "parent", target}` | `{ok: true}` | write |
+| tracker | `attach` | `{key, kind: "change" \| "cr" \| "doc", url, title}` | `{ok: true}` | write |
+| tracker | `claim` | `{key}` | `{key, assignee}` | write |
+| host | `repo` | `{}` | `{web_url, default_branch, integration_branch, protected: string[]}` | read |
+| host | `cr_find` | `{branch}` or `{id}` | `CR` or `null` | read |
+| host | `cr_open` | `{source, target, title, body, draft?, reviewers?}` | `{id, url}` | colleague-write |
+| host | `cr_update` | `{id, title?, body?, draft?}` | `CR` | colleague-write |
+| host | `cr_status` | `{id}` | `{state, head_sha, approvals, mergeable, pipeline, unresolved}` | read |
+| host | `pipeline_status` | `{sha}` or `{ref}` | `{status, url, jobs: [{name, status, url, manual}]}` | read |
+| host | `cr_threads` | `{id, unresolved?}`, `unresolved` default true | `Thread[]` | read |
+| host | `cr_comment` | `{id, body, path?, line?}` | `{thread}` | colleague-write |
+| host | `cr_reply` | `{id, thread, body}` | `{ok: true}` | colleague-write |
+| host | `cr_resolve` | `{id, thread}` | `{ok: true}` | write |
+| host | `job_log` | `{id, job}` | `{text}`, the last 200 lines | read |
+| host | `cr_merge` | `{id}` | `{sha}` | person. On this route it refuses with exit 4, TG-HOST-002 |
+
+`Ticket`, `TicketBrief`, `CR` and `Thread` are the records of CONVENTIONS §3 and §4, with the same field names. `null` is a valid output.
+
+*2. `topgun tracker <verb> --json` and `topgun host <verb> --json`.* The input object on stdin (`{}` when the verb takes none). Exit 0 with the output above. On a failure, a non-zero exit and:
+
+```json
+{ "error": { "code": "TG-TRK-002", "kind": "not_found", "message": "PROJ-12 not found in project ACME", "severity": "error", "why": "…", "fix": "topgun tracker search --text \"retry queue\"", "who": "agent" } }
+```
+
+`code` and `message` are always there. `kind` is there for the five port failures: `unreachable`, `not_found`, `forbidden`, `invalid_transition`, `invalid_fields`. The other fields are the `--json` diagnostic fields (`severity, what, file, line, row, why, fix, who, run, data`), each when it is set. Exits: 1 for wrong input (TG-TRK-002, -004, -005, -006, -009, TG-HOST-003, -004, and a voice refusal TG-VOICE-001 or -003 from a write verb), 2 for usage (TG-USE-001: an unknown verb, or stdin that is not JSON), 3 for the environment (TG-TRK-001 `unreachable`, TG-TRK-003 `forbidden`), 4 for the person's act (TG-TRK-007, TG-HOST-002).
+
+*3. `topgun voice check --json`.* The text on stdin, UTF-8. Exit 0 when nothing refuses:
+
+```json
+{ "ok": true, "warnings": [ { "code": "TG-VOICE-002", "term": "this mission", "rule": "plain word used as our term", "message": "…", "fix": "say \"this change\"" } ] }
+```
+
+`warnings` may be empty. TG-VOICE-002 is a warning and never a refusal. Exit 1 on a refusal:
+
+```json
+{ "ok": false, "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign", "message": "company text names our tooling: \"Goose\"", "fix": "reword, for example \"found while building the change\"", "findings": [ { "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign" } ] }
+```
+
+`code`, `term` and `rule` name the first refusal. `findings` lists every one. Exit 2 is usage.
+
+*How the runner reads it.* It keeps `error.code` (or the voice `code`) as `upstreamCode`: inside TG-RUN-004 on exit 4, inside TG-RUN-003 for a TG-VOICE code, inside TG-RUN-007 otherwise. Output that is not JSON, or any other exit from `voice check`, counts as a refusal (fail closed). The runner refuses a `person` verb itself, before it calls `topgun`.

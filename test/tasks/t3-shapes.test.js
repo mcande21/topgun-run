@@ -32,7 +32,7 @@ test("T3 join: one result over four sources (three MCP servers and the tracker p
 const [a, h, issue] = await Promise.all([
   stubA.lookup({ name: "deno" }),
   stubHttp.lookup({ name: "deno" }),
-  tracker.getIssue({ key: "A-1" }),
+  tracker.read({ key: "A-1" }),
 ]);
 const id = a.match(/^Item ID: (\\S+)$/m)![1];
 const d = await stubB.details({ id });
@@ -60,4 +60,12 @@ return "went on";`);
   assert.equal(caught.result, "went on");
   assert.equal(uncaught.error?.code, "TG-RUN-007");
   assert.equal(uncaught.error?.why, "Upstream refused: bad value");
+});
+
+test("T3 port null: `host.crFind` with no match returns null, a valid result (DESIGN §11)", async () => {
+  const none = await t.run(`return await host.crFind({ branch: "no-such-branch" });`);
+  const one = await t.run(`return (await host.crFind({ branch: "proj-7" }) as { id: number }).id;`);
+  assert.equal(none.outcome, "ok");
+  assert.equal(none.result, null);
+  assert.equal(one.result, 7);
 });

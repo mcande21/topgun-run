@@ -54,10 +54,10 @@ test("T4 server-error: the upstream text comes back as TG-RUN-007", async () => 
 });
 
 test("T4 port-error: the crate's own code is kept inside TG-RUN-007", async () => {
-  const r = await t.run(`return await tracker.getIssue({ key: "BAD-1" });`);
+  const r = await t.run(`return await tracker.read({ key: "BAD-1" });`);
   assertShape(r.error);
   assert.equal(r.error.code, "TG-RUN-007");
-  assert.equal(r.error.upstreamCode, "TG-TRK-004");
+  assert.equal(r.error.upstreamCode, "TG-TRK-002");
   assert.match(r.error.why, /BAD-1 not found/);
 });
 

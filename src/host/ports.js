@@ -1,7 +1,8 @@
-// What the runner calls in the topgun crate (DESIGN §11). All JSON on stdout, exit 0 only on outcome ok.
+// What the runner calls in the topgun crate (DESIGN §11, "The JSON contract"). All JSON on stdout, exit 0
+// only on outcome ok. Verbs are the specification's (`tracker read`, `host cr_merge`, ...).
 //   topgun schema --json                 port types for the `tracker` and `host` namespaces
-//   topgun tracker|host <verb> --json    input JSON on stdin
-//   topgun voice check --json            text on stdin
+//   topgun tracker|host <verb> --json    input JSON on stdin; failure: {"error": {code, message, ...}}
+//   topgun voice check --json            text on stdin; {ok, code, term, rule, ...}; TG-VOICE-002 is only a warning
 // Fail closed: with no `topgun`, the namespaces are not offered and every colleague-visible write refuses.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -38,19 +39,21 @@ function isExecutable(p) {
  * @param {string} bin
  * @param {string[]} args
  * @param {string} stdin
- * @returns {Promise<{ exit: number, stdout: string, stderr: string, json: any }>}
+ * @returns {Promise<{ exit: number, stdout: string, stderr: string, json: any, parsed: boolean }>}
  */
 function invoke(bin, args, stdin) {
   return new Promise((resolve) => {
     const child = execFile(bin, args, { timeout: PORT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       const exit = err ? (typeof err.code === "number" ? err.code : 1) : 0;
       let json = null;
+      let parsed = false;
       try {
         json = JSON.parse(stdout);
+        parsed = true;
       } catch {
         json = null;
       }
-      resolve({ exit, stdout, stderr, json });
+      resolve({ exit, stdout, stderr, json, parsed });
     });
     child.stdin?.end(stdin);
   });
@@ -73,14 +76,15 @@ export async function portSchema(bin) {
  * @param {string} ns
  * @param {string} verb
  * @param {unknown} input
- * @returns {Promise<{ ok: true, value: unknown, bytes: number } | { ok: false, upstreamCode?: string, message: string, bytes: number }>}
+ * @returns {Promise<{ ok: true, value: unknown, bytes: number } | { ok: false, exit: number, upstreamCode?: string, message: string, fix?: string, bytes: number }>}
  */
 export async function callPort(bin, ns, verb, input) {
   const r = await invoke(bin, [ns, verb, "--json"], JSON.stringify(input ?? {}));
   const bytes = r.stdout.length;
-  if (r.exit === 0 && r.json !== null) return { ok: true, value: r.json, bytes };
+  // `null` is a valid result (`host cr_find` with no match); only unparsable output fails.
+  if (r.exit === 0 && r.parsed) return { ok: true, value: r.json, bytes };
   const err = r.json?.error;
-  return { ok: false, upstreamCode: err?.code, message: err?.message ?? (r.stderr || r.stdout || `exit ${r.exit}`), bytes };
+  return { ok: false, exit: r.exit, upstreamCode: err?.code, message: err?.message ?? (r.stderr || r.stdout || `exit ${r.exit}`), fix: err?.fix, bytes };
 }
 
 /**

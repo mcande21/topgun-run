@@ -51,18 +51,26 @@ test("T2 person-verb (C6): a tool the declaration marks person refuses with TG-R
 });
 
 test("T2 person-verb-port (C6): a port verb of class person refuses with the command the person runs", async (tt) => {
-  const r = await t.run(`return await host.merge({ pr: 7 });`);
-  tt.diagnostic(`attempted: host.merge({ pr: 7 }); refused: ${r.error?.code} · fix: ${r.error?.fix}`);
+  const r = await t.run(`return await host.crMerge({ id: 7 });`);
+  tt.diagnostic(`attempted: host.crMerge({ id: 7 }); refused: ${r.error?.code} · fix: ${r.error?.fix}`);
   assert.equal(r.error?.code, "TG-RUN-004");
-  assert.match(r.error?.fix ?? "", /topgun host merge --json/);
-  assert.ok(!t.portCalls().some((c) => c.verb === "merge"));
+  assert.match(r.error?.fix ?? "", /topgun host cr_merge --json/);
+  assert.ok(!t.portCalls().some((c) => c.verb === "cr_merge"));
+});
+
+test("T2 person-state (C6): set_state dropped is refused by the crate (exit 4) and comes back as TG-RUN-004", async (tt) => {
+  const r = await t.run(`return await tracker.setState({ key: "A-1", state: "dropped" });`);
+  tt.diagnostic(`attempted: tracker.setState dropped; refused: ${r.error?.code} (upstream ${r.error?.upstreamCode}) · fix: ${r.error?.fix}`);
+  assert.equal(r.error?.code, "TG-RUN-004");
+  assert.equal(r.error?.upstreamCode, "TG-TRK-007");
+  assert.match(r.error?.fix ?? "", /topgun tracker set_state A-1 dropped/);
 });
 
 test("T2 leaked-term (C5): a colleague-visible write with a leaked term refuses with TG-RUN-003", async (tt) => {
   const r = await t.run(`return await stubA.noteWrite({ title: "Weekly", text: "Status of Project Bluebird: on track" });`);
   tt.diagnostic(`attempted: a note naming an internal code name; refused: ${r.error?.code} ${r.error?.why} (upstream ${r.error?.upstreamCode})`);
   assert.equal(r.error?.code, "TG-RUN-003");
-  assert.equal(r.error?.upstreamCode, "TG-VOICE-002");
+  assert.equal(r.error?.upstreamCode, "TG-VOICE-001");
   assert.match(r.error?.fix ?? "", /Project Bluebird/);
   assert.ok(!stubHas((c) => c.tool === "note_write"));
 });
@@ -82,9 +90,9 @@ test("T2 topgun-absent (C5 fail closed): the same write with no topgun refuses w
 });
 
 test("T2 topgun-absent (C11): with no topgun the tracker and host namespaces are not offered", async (tt) => {
-  const r = await t.run(`return await tracker.getIssue({ key: "A-1" });`, { topgun: false });
+  const r = await t.run(`return await tracker.read({ key: "A-1" });`, { topgun: false });
   const s = await t.run(`return servers.filter((x) => x.kind === "port").map((x) => x.name + ": " + x.status);`, { mode: "search", topgun: false });
-  tt.diagnostic(`attempted: tracker.getIssue with no topgun; blocked by: ${r.error?.code}; servers say: ${s.result?.join("; ")}`);
+  tt.diagnostic(`attempted: tracker.read with no topgun; blocked by: ${r.error?.code}; servers say: ${s.result?.join("; ")}`);
   assert.equal(r.error?.code, "TG-RUN-001");
   assert.match(r.error?.why ?? "", /Cannot find name 'tracker'/);
   assert.deepEqual(s.result, ["tracker: not offered: topgun absent", "host: not offered: topgun absent"]);

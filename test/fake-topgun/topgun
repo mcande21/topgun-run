@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // A fake `topgun` for the tests: the crate's port interface (DESIGN §11), nothing more.
-//   topgun schema --json | topgun tracker|host <verb> --json (input on stdin) | topgun voice check --json (text on stdin)
+//   topgun schema [tracker|host|all] --json
+//   topgun tracker|host <verb> --json        input JSON on stdin
+//   topgun voice check --json                text on stdin
+// Verb names, classes, exit codes and error codes are the specification's (DESIGN §11, "The JSON contract").
 // FAKE_TOPGUN_LOG: file each port call is logged to.
 import fs from "node:fs";
 
@@ -8,16 +11,42 @@ const LEAKED = [
   { term: "Project Bluebird", rule: "no internal code names" },
   { term: "INTERNAL-ONLY", rule: "no internal markings" },
 ];
+const S = { type: "string" };
+const N = { type: "integer" };
+const B = { type: "boolean" };
+const STRS = { type: "array", items: S };
 const obj = (properties, required = []) => ({ type: "object", properties, required });
+const verb = (cls, description, input, output) => ({ class: cls, description, input, ...(output ? { output } : {}) });
+const TICKET = obj(
+  { key: S, url: S, title: S, type: S, state: S, raw_state: S, assignee: S, reporter: S, parent: S, labels: STRS, created: S, updated: S, summary: S, acceptance: STRS },
+  ["key", "url", "title", "state"],
+);
 const SCHEMA = {
   tracker: {
-    get_issue: { class: "read", description: "Read one issue.", input: obj({ key: { type: "string" } }, ["key"]), output: obj({ key: { type: "string" }, title: { type: "string" }, status: { type: "string" } }, ["key", "title", "status"]) },
-    comment: { class: "colleague-write", description: "Comment on an issue.", input: obj({ key: { type: "string" }, body: { type: "string" } }, ["key", "body"]) },
-    drop: { class: "person", description: "Drop an issue.", input: obj({ key: { type: "string" } }, ["key"]) },
+    read: verb("read", "Read one ticket.", obj({ key: S, fields: STRS, comments: N }, ["key"]), TICKET),
+    search: verb("read", "Search tickets.", obj({ state: S, parent: S, assignee: S, label: S, text: S, updated_since: S, limit: N, cursor: S })),
+    frontier: verb("read", "Open or ready tickets with no open blocker, unclaimed, in rank order.", obj({ parent: S, label: S })),
+    create: verb("colleague-write", "Create a ticket.", obj({ title: S, body: S, type: S, parent: S, labels: STRS, fields: { type: "object" } }, ["title", "body", "type"])),
+    update: verb("colleague-write", "Update a ticket a workbench created.", obj({ key: S, title: S, body: S, acceptance: STRS, labels_add: STRS, labels_remove: STRS }, ["key"])),
+    comment: verb("colleague-write", "Comment on a ticket.", obj({ key: S, body: S }, ["key", "body"])),
+    set_state: verb("write", "Move a ticket to a neutral state. `dropped` is the person's.", obj({ key: S, state: { type: "string", enum: ["open", "ready", "active", "review", "done", "dropped"] } }, ["key", "state"])),
+    link: verb("write", "Link two tickets.", obj({ key: S, kind: { type: "string", enum: ["blocks", "blocked_by", "relates", "parent"] }, target: S }, ["key", "kind", "target"])),
+    attach: verb("write", "Attach a change, CR or document link.", obj({ key: S, kind: { type: "string", enum: ["change", "cr", "doc"] }, url: S, title: S }, ["key", "kind", "url", "title"])),
+    claim: verb("write", "Assign the ticket to the signed-in person.", obj({ key: S }, ["key"])),
   },
   host: {
-    list_prs: { class: "read", description: "List open pull requests.", input: obj({}) },
-    merge: { class: "person", description: "Merge a pull request.", input: obj({ pr: { type: "number" } }, ["pr"]) },
+    repo: verb("read", "The repository: web URL, default, integration and protected branches.", obj({})),
+    cr_find: verb("read", "Find a change request by branch or id, or null.", obj({ branch: S, id: N })),
+    cr_open: verb("colleague-write", "Open a change request.", obj({ source: S, target: S, title: S, body: S, draft: B, reviewers: STRS }, ["source", "target", "title", "body"])),
+    cr_update: verb("colleague-write", "Update a change request's title, body or draft flag.", obj({ id: N, title: S, body: S, draft: B }, ["id"])),
+    cr_status: verb("read", "State, approvals, pipeline and unresolved threads of a change request.", obj({ id: N }, ["id"])),
+    pipeline_status: verb("read", "Pipeline status for a sha or ref.", obj({ sha: S, ref: S })),
+    cr_threads: verb("read", "Review threads of a change request.", obj({ id: N, unresolved: B }, ["id"])),
+    cr_comment: verb("colleague-write", "Comment on a change request, optionally on a line.", obj({ id: N, body: S, path: S, line: N }, ["id", "body"])),
+    cr_reply: verb("colleague-write", "Reply in a review thread.", obj({ id: N, thread: S, body: S }, ["id", "thread", "body"])),
+    cr_resolve: verb("write", "Resolve a review thread the agent opened.", obj({ id: N, thread: S }, ["id", "thread"])),
+    job_log: verb("read", "The last 200 lines of a job's log.", obj({ id: N, job: S }, ["id", "job"])),
+    cr_merge: verb("person", "Merge a change request. The person's act.", obj({ id: N }, ["id"])),
   },
 };
 
@@ -27,22 +56,55 @@ const out = (v, code = 0) => {
   fs.writeSync(1, JSON.stringify(v));
   process.exit(code);
 };
+const fail = (exit, code, message, extra = {}) => out({ error: { code, message, ...extra } }, exit);
 const log = (e) => process.env.FAKE_TOPGUN_LOG && fs.appendFileSync(process.env.FAKE_TOPGUN_LOG, `${JSON.stringify(e)}\n`);
 
-if (cmd === "schema") out(SCHEMA);
+if (cmd === "schema") {
+  if (sub === "tracker" || sub === "host") out({ [sub]: SCHEMA[sub] });
+  out(SCHEMA);
+}
 if (cmd === "voice" && sub === "check") {
-  const hit = LEAKED.find((l) => stdin.includes(l.term));
-  log({ voice: hit ? "refused" : "ok" });
-  out(hit ? { ok: false, code: "TG-VOICE-002", term: hit.term, rule: hit.rule } : { ok: true }, hit ? 1 : 0);
+  const hits = LEAKED.filter((l) => stdin.includes(l.term));
+  log({ voice: hits.length ? "refused" : "ok" });
+  if (!hits.length) out({ ok: true, warnings: [] });
+  const [h] = hits;
+  out(
+    {
+      ok: false,
+      code: "TG-VOICE-001",
+      term: h.term,
+      rule: h.rule,
+      message: `company text names our tooling: "${h.term}"`,
+      fix: `reword without "${h.term}"`,
+      findings: hits.map((x) => ({ code: "TG-VOICE-001", term: x.term, rule: x.rule })),
+    },
+    1,
+  );
 }
-if (cmd === "tracker" || cmd === "host") {
-  const input = JSON.parse(stdin || "{}");
-  log({ port: cmd, verb: sub, input });
-  if (cmd === "tracker" && sub === "get_issue") {
-    if (input.key === "BAD-1") out({ error: { code: "TG-TRK-004", message: "issue BAD-1 not found" } }, 1);
-    out({ key: input.key, title: `Example issue ${input.key}`, status: "open" });
+if ((cmd === "tracker" || cmd === "host") && Object.hasOwn(SCHEMA[cmd], sub ?? "")) {
+  let input;
+  try {
+    input = JSON.parse(stdin || "{}");
+  } catch {
+    fail(2, "TG-USE-001", "input on stdin is not JSON");
   }
-  if (cmd === "tracker" && sub === "comment") out({ ok: true, key: input.key });
-  if (cmd === "host" && sub === "list_prs") out([{ pr: 7, title: "Example change" }]);
+  log({ port: cmd, verb: sub, input });
+  const key = String(input.key ?? "");
+  if (cmd === "tracker") {
+    if (key === "BAD-1") fail(1, "TG-TRK-002", `${key} not found in project A`, { kind: "not_found" });
+    if (sub === "read") out({ key, url: `https://tracker.example/${key}`, title: `Example issue ${key}`, type: "Story", state: "open", raw_state: "To Do", labels: [], acceptance: [] });
+    if (sub === "comment") out({ id: "10001", url: `https://tracker.example/${key}#10001` });
+    if (sub === "set_state") {
+      if (input.state === "dropped") fail(4, "TG-TRK-007", "dropping a ticket is the person's act", { fix: `in your own terminal: topgun tracker set_state ${key} dropped --reason "<why>"`, who: "person" });
+      out({ from: "open", to: input.state });
+    }
+    if (sub === "search") out({ items: [], next_cursor: null });
+  }
+  if (cmd === "host") {
+    if (sub === "repo") out({ web_url: "https://host.example/acme/api", default_branch: "main", integration_branch: "main", protected: ["main"] });
+    if (sub === "cr_find") out(input.branch === "proj-7" || input.id === 7 ? { id: 7, url: "https://host.example/acme/api/7", head_sha: "3f9a2c1", source: "proj-7", target: "main", title: "A-7: Example change", body: "Ticket: https://tracker.example/A-7", state: "open" } : null);
+    if (sub === "cr_merge") fail(4, "TG-HOST-002", "merging is the person's act", { who: "person" });
+  }
+  out({ ok: true });
 }
-out({ error: { code: "TG-CLI-001", message: `unknown command ${process.argv.slice(2).join(" ")}` } }, 2);
+fail(2, "TG-USE-001", `unknown command ${process.argv.slice(2).join(" ")}`);

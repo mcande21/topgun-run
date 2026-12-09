@@ -364,6 +364,13 @@ async function broker({ ctx, meta, mode, decls, server, tool, input, n, at }) {
   if (offered.kind === "port") {
     const r = await callPort(/** @type {string} */ (ctx.topgun), server, tool, input);
     if (r.ok) return { value: scrubDeep(r.value), bytes: r.bytes };
+    // DESIGN §11: exit 4 is the person's act (TG-TRK-007, TG-HOST-002); a TG-VOICE code is a voice refusal.
+    if (r.exit === 4) {
+      return { bytes: r.bytes, error: runError("TG-RUN-004", { tool: name, at, why: scrub(r.message), fix: scrub(r.fix ? `Ask the person to run: ${r.fix}` : "Ask the person to do it."), upstreamCode: r.upstreamCode }) };
+    }
+    if (r.upstreamCode?.startsWith("TG-VOICE-")) {
+      return { bytes: r.bytes, error: runError("TG-RUN-003", { tool: name, at, why: scrub(r.message), fix: scrub(r.fix ?? "Rewrite the text and run again."), upstreamCode: r.upstreamCode }) };
+    }
     return {
       bytes: r.bytes,
       error: runError("TG-RUN-007", { tool: name, at, why: scrub(r.message), fix: "Fix the input from the message; read the signature with search.", upstreamCode: r.upstreamCode }),
