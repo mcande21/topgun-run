@@ -208,7 +208,7 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
 { "error": { "code": "TG-TRK-002", "kind": "not_found", "message": "PROJ-12 not found in project ACME", "severity": "error", "why": "…", "fix": "topgun tracker search --text \"retry queue\"", "who": "agent" } }
 ```
 
-`code` and `message` are always there. `kind` is there for the five port failures: `unreachable`, `not_found`, `forbidden`, `invalid_transition`, `invalid_fields`. The other fields are the `--json` diagnostic fields (`severity, what, file, line, row, why, fix, who, run, data`), each when it is set. Exits: 1 for wrong input (TG-TRK-002, -004, -005, -006, -009, TG-HOST-003, -004, and a voice refusal TG-VOICE-001 or -003 from a write verb), 2 for usage (TG-USE-001: an unknown verb, or stdin that is not JSON), 3 for the environment (TG-TRK-001 `unreachable`, TG-TRK-003 `forbidden`), 4 for the person's act (TG-TRK-007, TG-HOST-002).
+`code` and `message` are always there. `kind` is there for the five port failures: `unreachable`, `not_found`, `forbidden`, `invalid_transition`, `invalid_fields`. TG-TRK-010 (no login) has no `kind`, because no request reached the tracker. The other fields are the `--json` diagnostic fields (`severity, what, file, line, row, why, fix, who, run, data`), each when it is set. Exits: 1 for wrong input (TG-TRK-002, -004, -005, -006, -009, TG-HOST-003, -004, and a voice refusal TG-VOICE-001 or -003 from a write verb), 2 for usage (TG-USE-001: an unknown verb, or stdin that is not JSON), 3 for the environment (TG-TRK-001 `unreachable`, TG-TRK-003 `forbidden`, TG-TRK-010 no login), 4 for the person's act (TG-TRK-007, TG-HOST-002). Exit 3 also carries TG-VOICE-005 from a write verb: the voice check did not run. A write verb that gets TG-VOICE-005 sends nothing and returns it unchanged inside its own `error` object.
 
 *3. `topgun voice check --json`.* The text on stdin, UTF-8. Exit 0 when nothing refuses:
 
@@ -222,6 +222,6 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
 { "ok": false, "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign", "message": "company text names our tooling: \"Goose\"", "fix": "reword, for example \"found while building the change\"", "findings": [ { "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign" } ] }
 ```
 
-`code`, `term` and `rule` name the first refusal. `findings` lists every one. Exit 2 is usage.
+`code` names the first refusal. `findings` lists every one. A voice failure always carries `code` and `message`. `term` and `rule` are there for TG-VOICE-001 only. A TG-VOICE-005 refusal carries no `findings`, `term` or `rule`. Exit 2 is usage. Exit 3 when the check did not run: `ok` false, `code` TG-VOICE-005, `message` and `fix`.
 
 *How the runner reads it.* It keeps `error.code` (or the voice `code`) as `upstreamCode`: inside TG-RUN-004 on exit 4, inside TG-RUN-003 for a TG-VOICE code, inside TG-RUN-007 otherwise. Output that is not JSON, or any other exit from `voice check`, counts as a refusal (fail closed). The runner refuses a `person` verb itself, before it calls `topgun`.
