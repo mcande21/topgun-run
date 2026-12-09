@@ -10,7 +10,7 @@ It was built for Top Gun (an agent framework, whose `topgun` command it calls fo
 voice-check ports), and runs on its own in any Claude Code session.
 
 Design, constraints and acceptance tests: `docs/DESIGN.md`. Choices made inside that design: `DECISIONS.md`.
-Threat model and which test proves each constraint: `SECURITY.md`. The two independent security reviews of
+Threat model and which test proves each constraint: `SECURITY.md`. The three independent security reviews of
 this code and the responses, finding by finding: `docs/security-review/`.
 
 ## The picture
