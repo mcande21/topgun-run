@@ -1,0 +1,43 @@
+{
+  "name": "exa",
+  "transport": {
+    "type": "http",
+    "url": "https://mcp.exa.ai/mcp"
+  },
+  "version": "3.7.0",
+  "visibility": "public",
+  "auth": "key",
+  "keys": [
+    {
+      "env": "EXA_API_KEY",
+      "header": "x-api-key"
+    }
+  ],
+  "tools": {
+    "web_search_exa": {
+      "class": "read",
+      "hint": "Text blocks, one per result: `Title: <title>`, `URL: <url>`, `Published:`, `Author:`, then `Highlights:` lines. Parse URLs from the `URL:` lines.",
+      "probe": {
+        "query": "Deno permission flags",
+        "objective": "official documentation pages",
+        "numResults": 1
+      }
+    },
+    "web_fetch_exa": {
+      "class": "read",
+      "hint": "Markdown: `# <title>`, then `URL: <url>`, then the page text cut at maxCharacters.",
+      "probe": {
+        "urls": [
+          "https://docs.deno.com/runtime/fundamentals/security/"
+        ],
+        "maxCharacters": 500
+      }
+    },
+    "agent_run_status": {
+      "class": "read"
+    },
+    "agent_run": {
+      "class": "person"
+    }
+  }
+}

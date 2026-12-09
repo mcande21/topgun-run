@@ -1,0 +1,33 @@
+{
+  "name": "awsdocs",
+  "transport": {
+    "type": "http",
+    "url": "https://knowledge-mcp.global.api.aws"
+  },
+  "version": "1.0.0",
+  "visibility": "public",
+  "auth": "none",
+  "keys": [],
+  "tools": {
+    "aws___search_documentation": {
+      "class": "read",
+      "hint": "JSON text: `{\"content\":{\"result\":[{\"rank_order\",\"title\",\"url\",\"context\"}]}}`. Parse with JSON.parse. Soft error: a bad input comes back as a successful result `{\"errorMessage\": \"...\"}` with no `content`.",
+      "probe": {
+        "search_phrase": "Lambda environment variables",
+        "limit": 1
+      }
+    },
+    "aws___read_documentation": {
+      "class": "read",
+      "hint": "JSON text: `{\"content\":{\"result\":[{\"status\",\"url\",\"content\"}]}}`, the page as markdown in `content`. Soft error: `status` is \"ERROR\" (with an `error_code` such as `not_found`) inside a successful result.",
+      "probe": {
+        "requests": [
+          {
+            "url": "https://docs.aws.amazon.com/lambda/latest/dg/welcome.html",
+            "max_length": 500
+          }
+        ]
+      }
+    }
+  }
+}

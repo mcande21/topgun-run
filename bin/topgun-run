@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Launcher: checks the Node and Deno versions, then starts the host.
+import { spawnSync } from "node:child_process";
+
+const [major] = process.versions.node.split(".").map(Number);
+if (major < 20) {
+  process.stderr.write(`topgun-run needs Node 20 or later; this is ${process.version}\n`);
+  process.exit(2);
+}
+const deno = spawnSync("deno", ["--version"], { encoding: "utf8" });
+const dv = deno.stdout?.match(/^deno (\d+)\.(\d+)\.(\d+)/);
+if (!dv || Number(dv[1]) < 2) {
+  process.stderr.write(`topgun-run needs Deno 2.x on PATH; found ${dv ? dv[0] : "none"}\n`);
+  process.exit(2);
+}
+const { main } = await import("../src/host/cli.js");
+const code = await main(process.argv.slice(2));
+// let a large piped stdout drain before exiting (process.exit would cut it); then exit even if a
+// connection keeps the event loop alive
+process.exitCode = code;
+process.stdout.write("", () => process.exit(code));

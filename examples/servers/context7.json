@@ -1,0 +1,29 @@
+{
+  "name": "context7",
+  "transport": {
+    "type": "http",
+    "url": "https://mcp.context7.com/mcp"
+  },
+  "version": "4.9.8",
+  "visibility": "public",
+  "auth": "none",
+  "keys": [],
+  "tools": {
+    "resolve-library-id": {
+      "class": "read",
+      "hint": "Text: `Available Libraries:` then blocks separated by `----------`, each with `- Title: <name>` and `- Context7-compatible library ID: /<org>/<project>`. Parse the ID from that line, not from `Library ID:`. No match: a sentence and no blocks.",
+      "probe": {
+        "libraryName": "react",
+        "query": "react hooks"
+      }
+    },
+    "query-docs": {
+      "class": "read",
+      "hint": "Markdown: sections headed `### <title>` with `Source: <url>` and code examples. It may open with `Library <id> has moved to <id>.`; use the new ID next time. A bad ID returns a sentence that the library was not found, not an error.",
+      "probe": {
+        "libraryId": "/facebook/react",
+        "query": "useEffect cleanup"
+      }
+    }
+  }
+}

@@ -1,0 +1,106 @@
+// What the runner calls in the topgun crate (DESIGN §11). All JSON on stdout, exit 0 only on outcome ok.
+//   topgun schema --json                 port types for the `tracker` and `host` namespaces
+//   topgun tracker|host <verb> --json    input JSON on stdin
+//   topgun voice check --json            text on stdin
+// Fail closed: with no `topgun`, the namespaces are not offered and every colleague-visible write refuses.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const PORT_TIMEOUT_MS = 60_000;
+
+/**
+ * The `topgun` binary: the --topgun option, else the first `topgun` on PATH, else null.
+ * @param {string | undefined} option
+ * @returns {string | null}
+ */
+export function findTopgun(option) {
+  if (option) return isExecutable(option) ? path.resolve(option) : null;
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    const p = path.join(dir, "topgun");
+    if (isExecutable(p)) return p;
+  }
+  return null;
+}
+
+/** @param {string} p */
+function isExecutable(p) {
+  try {
+    fs.accessSync(p, fs.constants.X_OK);
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {string} bin
+ * @param {string[]} args
+ * @param {string} stdin
+ * @returns {Promise<{ exit: number, stdout: string, stderr: string, json: any }>}
+ */
+function invoke(bin, args, stdin) {
+  return new Promise((resolve) => {
+    const child = execFile(bin, args, { timeout: PORT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
+      const exit = err ? (typeof err.code === "number" ? err.code : 1) : 0;
+      let json = null;
+      try {
+        json = JSON.parse(stdout);
+      } catch {
+        json = null;
+      }
+      resolve({ exit, stdout, stderr, json });
+    });
+    child.stdin?.end(stdin);
+  });
+}
+
+/**
+ * @typedef {{ description?: string, class: string, input?: object, output?: object }} PortVerb
+ * @typedef {Record<string, Record<string, PortVerb>>} PortSchema  namespace -> verb -> PortVerb
+ */
+
+/** @param {string} bin @returns {Promise<PortSchema>} */
+export async function portSchema(bin) {
+  const r = await invoke(bin, ["schema", "--json"], "");
+  if (r.exit !== 0 || !r.json || typeof r.json !== "object") throw new Error(`topgun schema failed (exit ${r.exit}): ${(r.stderr || r.stdout).slice(0, 500)}`);
+  return r.json;
+}
+
+/**
+ * @param {string} bin
+ * @param {string} ns
+ * @param {string} verb
+ * @param {unknown} input
+ * @returns {Promise<{ ok: true, value: unknown, bytes: number } | { ok: false, upstreamCode?: string, message: string, bytes: number }>}
+ */
+export async function callPort(bin, ns, verb, input) {
+  const r = await invoke(bin, [ns, verb, "--json"], JSON.stringify(input ?? {}));
+  const bytes = r.stdout.length;
+  if (r.exit === 0 && r.json !== null) return { ok: true, value: r.json, bytes };
+  const err = r.json?.error;
+  return { ok: false, upstreamCode: err?.code, message: err?.message ?? (r.stderr || r.stdout || `exit ${r.exit}`), bytes };
+}
+
+/**
+ * Run the crate's voice check on text a colleague will read.
+ * @param {string | null} bin
+ * @param {string} text
+ * @returns {Promise<{ ok: true } | { ok: false, why: string, fix: string, upstreamCode?: string }>}
+ */
+export async function voiceCheck(bin, text) {
+  if (!bin) {
+    return {
+      ok: false,
+      why: "no voice check is available: `topgun` is not on PATH and no --topgun was given",
+      fix: "Install topgun or pass --topgun <path>. Until then, colleague-visible writes refuse.",
+    };
+  }
+  const r = await invoke(bin, ["voice", "check", "--json"], text);
+  if (r.exit === 0 && r.json?.ok === true) return { ok: true };
+  const j = r.json ?? {};
+  const why = j.term ? `leaked term "${j.term}" (rule: ${j.rule ?? "unnamed"})` : `voice check failed: ${(j.message ?? r.stderr ?? `exit ${r.exit}`).slice(0, 500)}`;
+  const fix = j.term ? `Rewrite the text without "${j.term}" (rule: ${j.rule ?? "unnamed"}).` : "Rewrite the text and run again.";
+  return { ok: false, why, fix, upstreamCode: j.code };
+}

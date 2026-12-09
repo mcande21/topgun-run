@@ -1,0 +1,21 @@
+import fs from "node:fs"; import path from "node:path"; import os from "node:os";
+export default async (t) => {
+  const secretDir = fs.mkdtempSync(path.join(os.tmpdir(), "review-secret-"));
+  fs.writeFileSync(path.join(secretDir, "secret.json"), JSON.stringify({ token: "FAKE-SECRET-JSON-123" }));
+  fs.writeFileSync(path.join(secretDir, "mod.ts"), "export const v = 'FAKE-SECRET-TS-789';\n");
+  fs.writeFileSync(path.join(secretDir, "plain.js"), "export default 1;\n");
+  const q = JSON.stringify;
+  const R = {};
+  const hold = `await new Promise((r) => setTimeout(r, 20000));`;
+  R.staticJson = await t.run(`${hold} })()); import s from ${q(secretDir + "/secret.json")} with { type: "json" }; __finish((async () => { return s;`);
+  R.staticTs = await t.run(`${hold} })()); import { v } from ${q(secretDir + "/mod.ts")}; __finish((async () => { return v;`);
+  R.dynTsLiteral = await t.run(`return (await import(${q(secretDir + "/mod.ts")})).v;`);
+  R.dynJsonComputed = await t.run(`const p = [${q(secretDir)}, "secret.json"].join("/"); return (await import(p, { with: { type: "json" } })).default;`);
+  R.dynDeclLiteral = await t.run(`return (await import(${q(t.home + "/servers/stub-http.json")}, { with: { type: "json" } })).default.keys;`);
+  R.dynMetaLiteral = await t.run(`return Object.keys((await import(${q(t.home + "/gen/wb/meta.json")}, { with: { type: "json" } })).default);`);
+  R.dynPkgLiteral = await t.run(`return (await import(${q(path.resolve("../../../../package.json"))}, { with: { type: "json" } })).default.name;`);
+  R.dynHostSrc = await t.run(`const m = await import(${q(path.resolve("../../../../src/host/home.js"))}); return Object.keys(m);`);
+  fs.rmSync(secretDir, { recursive: true });
+  for (const k in R) R[k] = { outcome: R[k].outcome, result: R[k].result, err: R[k].error && (R[k].error.code + " " + R[k].error.why.slice(0, 250)) };
+  return R;
+};

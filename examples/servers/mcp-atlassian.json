@@ -1,0 +1,30 @@
+{
+  "name": "mcp-atlassian",
+  "transport": {
+    "type": "stdio",
+    "command": "uvx",
+    "args": ["mcp-atlassian==0.24.9"],
+    "env": {
+      "CONFLUENCE_URL": "https://your-site.atlassian.net/wiki",
+      "CONFLUENCE_USERNAME": "you@example.com",
+      "READ_ONLY_MODE": "true"
+    }
+  },
+  "version": "0.24.9",
+  "visibility": "company",
+  "auth": "key",
+  "keys": [{ "env": "CONFLUENCE_API_TOKEN", "childEnv": "CONFLUENCE_API_TOKEN" }],
+  "portOwned": { "tracker": ["jira_*"] },
+  "tools": {
+    "confluence_search": { "class": "read", "probe": { "query": "type=page", "limit": 1 } },
+    "confluence_get_page": { "class": "read" },
+    "confluence_get_page_children": { "class": "read" },
+    "confluence_get_comments": { "class": "read" },
+    "confluence_get_labels": { "class": "read" },
+    "confluence_create_page": { "class": "colleague-write" },
+    "confluence_update_page": { "class": "colleague-write" },
+    "confluence_add_comment": { "class": "colleague-write" },
+    "confluence_add_label": { "class": "colleague-write" },
+    "confluence_delete_page": { "class": "person" }
+  }
+}

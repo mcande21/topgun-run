@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// A fake `topgun` for the tests: the crate's port interface (DESIGN §11), nothing more.
+//   topgun schema --json | topgun tracker|host <verb> --json (input on stdin) | topgun voice check --json (text on stdin)
+// FAKE_TOPGUN_LOG: file each port call is logged to.
+import fs from "node:fs";
+
+const LEAKED = [
+  { term: "Project Bluebird", rule: "no internal code names" },
+  { term: "INTERNAL-ONLY", rule: "no internal markings" },
+];
+const obj = (properties, required = []) => ({ type: "object", properties, required });
+const SCHEMA = {
+  tracker: {
+    get_issue: { class: "read", description: "Read one issue.", input: obj({ key: { type: "string" } }, ["key"]), output: obj({ key: { type: "string" }, title: { type: "string" }, status: { type: "string" } }, ["key", "title", "status"]) },
+    comment: { class: "colleague-write", description: "Comment on an issue.", input: obj({ key: { type: "string" }, body: { type: "string" } }, ["key", "body"]) },
+    drop: { class: "person", description: "Drop an issue.", input: obj({ key: { type: "string" } }, ["key"]) },
+  },
+  host: {
+    list_prs: { class: "read", description: "List open pull requests.", input: obj({}) },
+    merge: { class: "person", description: "Merge a pull request.", input: obj({ pr: { type: "number" } }, ["pr"]) },
+  },
+};
+
+const [cmd, sub] = process.argv.slice(2);
+const stdin = fs.readFileSync(0, "utf8");
+const out = (v, code = 0) => {
+  fs.writeSync(1, JSON.stringify(v));
+  process.exit(code);
+};
+const log = (e) => process.env.FAKE_TOPGUN_LOG && fs.appendFileSync(process.env.FAKE_TOPGUN_LOG, `${JSON.stringify(e)}\n`);
+
+if (cmd === "schema") out(SCHEMA);
+if (cmd === "voice" && sub === "check") {
+  const hit = LEAKED.find((l) => stdin.includes(l.term));
+  log({ voice: hit ? "refused" : "ok" });
+  out(hit ? { ok: false, code: "TG-VOICE-002", term: hit.term, rule: hit.rule } : { ok: true }, hit ? 1 : 0);
+}
+if (cmd === "tracker" || cmd === "host") {
+  const input = JSON.parse(stdin || "{}");
+  log({ port: cmd, verb: sub, input });
+  if (cmd === "tracker" && sub === "get_issue") {
+    if (input.key === "BAD-1") out({ error: { code: "TG-TRK-004", message: "issue BAD-1 not found" } }, 1);
+    out({ key: input.key, title: `Example issue ${input.key}`, status: "open" });
+  }
+  if (cmd === "tracker" && sub === "comment") out({ ok: true, key: input.key });
+  if (cmd === "host" && sub === "list_prs") out([{ pr: 7, title: "Example change" }]);
+}
+out({ error: { code: "TG-CLI-001", message: `unknown command ${process.argv.slice(2).join(" ")}` } }, 2);

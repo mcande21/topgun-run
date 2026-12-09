@@ -1,0 +1,38 @@
+{
+  "servers": {
+    "context7": {
+      "tools": "*"
+    },
+    "exa": {
+      "tools": [
+        "web_search_exa",
+        "web_fetch_exa"
+      ]
+    },
+    "awsdocs": {
+      "tools": [
+        "aws___search_documentation",
+        "aws___read_documentation"
+      ]
+    },
+    "mcp-atlassian": {
+      "tools": [
+        "confluence_search",
+        "confluence_get_page",
+        "confluence_get_page_children"
+      ]
+    },
+    "tracker": {
+      "tools": "*"
+    },
+    "host": {
+      "tools": "*"
+    }
+  },
+  "person": [],
+  "limits": {
+    "timeoutMs": 30000,
+    "maxOutputChars": 8000,
+    "maxCalls": 50
+  }
+}

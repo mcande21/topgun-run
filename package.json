@@ -1,0 +1,25 @@
+{
+  "name": "topgun-run",
+  "version": "0.1.0",
+  "description": "Code-mode runner: one typed program reaches many MCP servers through a trusted host, inside a Deno sandbox with no permissions.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "topgun-run": "bin/topgun-run"
+  },
+  "engines": {
+    "node": ">=20.20.1"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test --test-concurrency=4 test/probes/*.test.js test/tasks/*.test.js",
+    "test:live": "node --test --test-concurrency=1 test/live/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43"
+  }
+}
