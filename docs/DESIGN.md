@@ -219,7 +219,7 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
 `warnings` may be empty. TG-VOICE-002 is a warning and never a refusal. Exit 1 on a refusal:
 
 ```json
-{ "ok": false, "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign", "message": "company text names our tooling: \"Goose\"", "fix": "reword, for example \"found while building the change\"", "findings": [ { "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign" } ] }
+{ "ok": false, "code": "TG-VOICE-001", "term": "Goose", "rule": "call_sign", "message": "company text names our tooling: \"Goose\"", "fix": "reword, for example \"found while building the change\"", "findings": [ { "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign" } ] }
 ```
 
 `code` names the first refusal. `findings` lists every one. A voice failure always carries `code` and `message`. `term` and `rule` are there for TG-VOICE-001 only. A TG-VOICE-005 refusal carries no `findings`, `term` or `rule`. Exit 2 is usage. Exit 3 when the check did not run: `ok` false, `code` TG-VOICE-005, `message` and `fix`.
