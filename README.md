@@ -183,3 +183,7 @@ test/live/              T3 and T6 against real servers
 examples/               server declarations and a project list
 docs/                   DESIGN.md; security-review/ (both reviews, their probes, and the responses)
 ```
+
+## License
+
+MIT. See `LICENSE`.

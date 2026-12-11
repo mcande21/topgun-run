@@ -2,6 +2,7 @@
   "name": "topgun-run",
   "version": "0.1.0",
   "description": "Code-mode runner: one typed program reaches many MCP servers through a trusted host, inside a Deno sandbox with no permissions.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "bin": {
