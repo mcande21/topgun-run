@@ -60,7 +60,7 @@ export async function decide({ meta, project, topgun, server, tool, input, callN
     });
   }
   if (t.class === "person" || project.person.includes(name)) {
-    const cmd = srv.kind === "port" ? `topgun ${server} ${tool} --json <<< '${JSON.stringify(input ?? {})}'` : `the ${name} tool, in their own session`;
+    const cmd = srv.kind === "port" ? `topgun ${server} ${tool} --json --project ${project.id} <<< '${JSON.stringify(input ?? {})}'` : `the ${name} tool, in their own session`;
     return runError("TG-RUN-004", { ...where, why: `${name} is the person's verb; a program never runs it`, fix: `Ask the person to run: ${cmd}` });
   }
   if (t.class === "colleague-write") {

@@ -26,3 +26,11 @@ test("AC5 a port result under the cap reaches the program", async () => {
   const r = await t.run(`return (await host.big({ chars: 1000 }) as any).text.length;`);
   assert.equal(r.result, 1000);
 });
+
+test("AC5 a person verb is refused with TG-RUN-004 before any call, and the fix names the command with the project", async () => {
+  const before = t.portCalls().length;
+  const r = await t.run(`return await host.crMerge({ id: 7 });`);
+  assert.equal(r.error?.code, "TG-RUN-004");
+  assert.equal(t.portCalls().length, before, "a port call was made");
+  assert.match(r.error.fix, /topgun host cr_merge --json --project proj\b/);
+});

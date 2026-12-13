@@ -18,7 +18,7 @@ Each task ends with `npm test` passing, and names the criterion of TG-279 it cov
 ## 4. Result cap and person verbs (AC5)
 
 - [x] 4.1 AC5 · seam: the port branch of the broker in `src/host/runner.js` refuses a result over `limits.maxResultBytes` with `TG-RUN-009`, naming the size and the cap. Add a fake verb that returns a result over the cap. Test: the program gets `TG-RUN-009` and no part of the result. Check: `npm test`
-- [ ] 4.2 AC5 · seam: the person fix line in `src/host/policy.js` names the command with `--project`. Test: `host.cr_merge` is refused with `TG-RUN-004`, the fake CLI's log shows no port call, and the fix line holds the project. Check: `npm test`
+- [x] 4.2 AC5 · seam: the person fix line in `src/host/policy.js` names the command with `--project`. Test: `host.cr_merge` is refused with `TG-RUN-004`, the fake CLI's log shows no port call, and the fix line holds the project. Check: `npm test`
 
 ## 5. The run report names each write (AC3)
 
