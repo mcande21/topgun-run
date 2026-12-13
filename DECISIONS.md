@@ -9,7 +9,7 @@ Choices made inside `docs/DESIGN.md` where it is silent or open: the question, t
 5. What happens to a tool the declaration does not class? → it is not offered; check-server step 6 fails if such a tool lacks `readOnlyHint: true` (it may write). Tool maps are null-prototype and looked up with `Object.hasOwn`, so `toString` is not classed by inheritance (F7).
 6. The `topgun` JSON shapes are not specified → `schema --json` returns `{tracker|host: {<verb>: {class, description, input, output?}}}`; verb input is JSON on stdin; a failure prints `{error: {code, message}}`; `voice check` prints `{ok}` or `{ok: false, code, term, rule}`; exit 0 only on ok.
 7. Which text does the voice check see? → the whole payload (F4): keys and values of every type in order, the values alone (so a term split across fields rejoins), both again with zero-width and format marks read as a space and as nothing and compatibility forms folded, and the serialised JSON. (Was: string values only, which let a term in a key through.)
-8. How are ports listed? → as entries named `tracker` and `host` on the project's list, same rules as servers; those names are reserved for declarations.
+8. How are ports listed? → as entries named `tracker` and `host` on the project's list, same rules as servers; those names are reserved for declarations. A list that does not name one gets it with every verb, in memory only; the file is not rewritten.
 9. How is C11 enforced, not by convention? → declaration field `portOwned` (tool-name patterns per port); matching tools are never offered or callable, whatever the project's list allows.
 10. Are person verbs in the types? → yes, so a call reaches the host and refuses with TG-RUN-004 naming the person's command; tools not on the project's list are absent.
 11. Codes for the per-call byte cap, an over-large stdout (32 MB), too many RPC frames (2x the call cap), an oversized call input (1 MB) and scratch over its quota (256 MB or 20,000 entries)? → TG-RUN-009 (a run limit); §6 lists none.
@@ -27,7 +27,7 @@ Choices made inside `docs/DESIGN.md` where it is silent or open: the question, t
 23. Default project? → none: `--project` is required. A project with no list yet gets one naming Context7, written to disk so the person can edit it; a new home gets the Context7 declaration, offered once its check passes.
 24. Outcome words in the report line? → `ok`, `type-error`, `refused`, `call-error`, `timeout`, `runtime-error`.
 25. Bad command line or bad project list? → exit 2, no run, no runs.jsonl line; an invalid declaration shows in `catalog` as TG-RUN-011.
-26. When is the catalogue rebuilt? → when a hash of its inputs changes (project list, declarations, check results, key presence, `topgun` path, prelude) or a server was unreachable last time.
+26. When is the catalogue rebuilt? → when a hash of its inputs changes (project list, declarations, check results, key presence, the resolved path, size and modification time of the `topgun` binary, prelude) or a server was unreachable last time.
 27. A missing namespace (server not offered) gives a type error → TG-RUN-001 stays the code; its fix names the server's status and code (for example sign-in needed, TG-RUN-008).
 28. MCP `isError`? → true when the outcome is not ok.
 29. Non-text MCP content? → dropped (resources and the rest are not in this version).

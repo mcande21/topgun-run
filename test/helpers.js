@@ -22,14 +22,14 @@ export const KEYS = { STUB_A_KEY: "fake-stub-a-key-0123456789abcdef", STUB_HTTP_
 export function cliFor(home, env) {
   /**
    * @param {string[]} args
-   * @param {{ stdin?: string, env?: Record<string, string | undefined> }} [o]
+   * @param {{ stdin?: string, env?: Record<string, string | undefined>, cwd?: string }} [o]
    * @returns {Promise<{ code: number | null, stdout: string, stderr: string, json: any }>}
    */
   return (args, o = {}) =>
     new Promise((resolve) => {
       const [cmd, ...rest] = args;
       const childEnv = /** @type {Record<string, string>} */ (Object.fromEntries(Object.entries({ ...env, ...(o.env ?? {}) }).filter(([, v]) => v !== undefined)));
-      const child = spawn(process.execPath, [BIN, cmd, "--home", home, ...rest], { env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(process.execPath, [BIN, cmd, "--home", home, ...rest], { env: childEnv, cwd: o.cwd, stdio: ["pipe", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
       child.stdout.on("data", (d) => (stdout += d));
@@ -108,13 +108,13 @@ export async function setup({ checks = true } = {}) {
 
   /**
    * `run --json` on the test project: runRaw gives the process result, run the parsed JSON.
-   * @typedef {{ topgun?: boolean, timeout?: number, scope?: string, mode?: "run" | "search", env?: Record<string, string | undefined> }} RunOpts
+   * @typedef {{ topgun?: boolean, timeout?: number, scope?: string, mode?: "run" | "search", env?: Record<string, string | undefined>, cwd?: string }} RunOpts
    */
   const runRaw = (/** @type {string} */ code, /** @type {RunOpts} */ o = {}) => {
     const args = [o.mode ?? "run", "--project", "proj", "--json", "--scope", o.scope ?? "t"];
     if (o.topgun !== false) args.push("--topgun", FAKE_TOPGUN);
     if (o.timeout) args.push("--timeout", String(o.timeout));
-    return cli(args, { stdin: code, env: o.env });
+    return cli(args, { stdin: code, env: o.env, cwd: o.cwd });
   };
   const run = async (/** @type {string} */ code, /** @type {RunOpts} */ o = {}) => {
     const r = await runRaw(code, o);

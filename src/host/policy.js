@@ -31,10 +31,11 @@ export function voiceText(input) {
 /**
  * Null when the call may leave; otherwise the refusal.
  * @param {{ meta: import("./catalog.js").Meta, project: import("./config.js").Project, topgun: string | null,
- *   server: string, tool: string, input: unknown, callNumber: number, at: import("./errors.js").Position | null }} c
+ *   server: string, tool: string, input: unknown, callNumber: number, at: import("./errors.js").Position | null, folder: () => Promise<string> }} c
+ *   folder: the mission's folder, where the voice check runs
  * @returns {Promise<import("./errors.js").RunError | null>}
  */
-export async function decide({ meta, project, topgun, server, tool, input, callNumber, at }) {
+export async function decide({ meta, project, topgun, server, tool, input, callNumber, at, folder }) {
   const name = `${server}.${tool}`;
   const where = { tool: name, at };
   const max = project.limits.maxCalls;
@@ -59,11 +60,13 @@ export async function decide({ meta, project, topgun, server, tool, input, callN
     });
   }
   if (t.class === "person" || project.person.includes(name)) {
-    const cmd = srv.kind === "port" ? `topgun ${server} ${tool} --json <<< '${JSON.stringify(input ?? {})}'` : `the ${name} tool, in their own session`;
+    // the input is program text in a command the person pastes: each ' is closed, escaped and reopened, so it stays one word
+    const quoted = `'${(JSON.stringify(input ?? {}) ?? "{}").replace(/'/g, "'\\''")}'`;
+    const cmd = srv.kind === "port" ? `topgun ${server} ${tool} --json --project ${project.id} <<< ${quoted}` : `the ${name} tool, in their own session`;
     return runError("TG-RUN-004", { ...where, why: `${name} is the person's verb; a program never runs it`, fix: `Ask the person to run: ${cmd}` });
   }
   if (t.class === "colleague-write") {
-    const v = await voiceCheck(topgun, voiceText(input));
+    const v = await voiceCheck(topgun, voiceText(input), await folder());
     if (!v.ok) return runError("TG-RUN-003", { ...where, why: v.why, fix: v.fix, upstreamCode: v.upstreamCode });
   }
   return null;

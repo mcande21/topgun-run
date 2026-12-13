@@ -148,14 +148,38 @@ All JSON on stdout; exit 0 only when the outcome is ok. The home defaults to `$T
 set, else `~/.topgun-run`.
 
 What the runner calls in `topgun`: `topgun schema --json` (the types of the `tracker` and `host`
-namespaces), `topgun tracker|host <verb> --json` (input JSON on stdin), and `topgun voice check --json`
-(text on stdin). The tests use a fake `topgun` (`test/fake-topgun/topgun`) that follows this contract.
+namespaces), `topgun tracker|host <verb> --json --project <project>` (input JSON on stdin),
+`topgun voice check --json` (text on stdin) and `topgun worktree list --json`. The tests use a fake
+`topgun` (`test/fake-topgun/topgun`) that follows this contract.
+
+- **Offered by default.** When `topgun` is available, every project offers `tracker` and `host` with all
+  their verbs unless its list names them; a list that names one narrows it (`"tracker": { "tools": ["read"] }`, or `[]` for none). The
+  list file is never rewritten to add them.
+- **Where a port call runs.** The host alone sets the project and the working folder: `--project` is the
+  session's, whatever the program's input holds, and the folder is the worktree of the session's mission.
+  The mission is `--scope` when a worktree of the start folder's repo carries it, else the latest mission in
+  the launch's load record (`$TOPGUN_HOME/state/<project>/loads/$TOPGUN_LAUNCH_ID.json`), read on each run.
+  The worktree comes from `topgun worktree list --json` and must be a worktree of the same repo. With no
+  mission or no worktree, or when a read fails, the call runs in the runner's start folder. The voice check
+  runs in the same folder and takes no `--project`: `topgun` reads the project from the folder's origin.
+- **Result cap.** A port result over `limits.maxResultBytes` (default 2,000,000) is refused with
+  `TG-RUN-009`, naming its size and the cap, and never reaches the program. A person verb is refused with
+  `TG-RUN-004` before any call; its fix names the command with `--project`.
+- **Write lines.** After the report line, one line per call of class `write` or `colleague-write` that
+  left the host: `write <class> <server>.<tool> <target> <outcome>`. The target is the input's `key`,
+  `id`, `source` or `branch`, else `-`, with its spaces shown as `_`. Reads and refused calls add none. The
+  lines come before the program's output and count against the output cap; the program's output is cut to
+  fit first. When the lines alone would pass the cap, the last ones give way to one
+  `write ... <n> more writes not shown` line.
+- **The catalogue follows the binary.** Its cache key holds the resolved path, size and modification time
+  of `topgun`, so a new build at the same path rebuilds it. A rebuild with the same size and the same
+  modification time is not seen: run `topgun-run catalog` to refresh it.
 
 **The JSON contract between `topgun` and `topgun-run`.** This block is the same, word for word, in `topgun`'s `docs/spec/RUST-CRATE.md` ("For the runner") and in `topgun-run`'s `docs/DESIGN.md` §11. Change both or neither.
 
 Every call writes one JSON value to stdout and nothing else there. Exit 0 only when the outcome is ok.
 
-*1. `topgun schema [tracker|host|all] --json`.* No stdin. Default `all`. Exit 0 with namespace → verb → `{class, description, input, output}`:
+*1. `topgun schema [tracker|host|task|note|all] --json`.* No stdin. Default `all`. Exit 0 with namespace → verb → `{class, description, input, output}`:
 
 ```json
 {
@@ -169,6 +193,9 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
   },
   "host": {
     "cr_merge": { "class": "person", "description": "Merge a change request. The person's act.", "input": { "type": "object", "properties": { "id": { "type": "integer" } }, "required": ["id"] } }
+  },
+  "task": {
+    "done": { "class": "write", "description": "Tick a task of the mission's change and commit it, in the working folder.", "input": { "type": "object", "properties": { "task": { "type": "string" }, "message": { "type": "string" }, "add": { "type": "array", "items": { "type": "string" } } }, "required": ["task", "message"] } }
   }
 }
 ```
@@ -181,8 +208,8 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
 | tracker | `search` | `{state?, parent?, assignee?, label?, text?, updated_since?, limit?, cursor?}` | `{items: TicketBrief[], next_cursor}` | read |
 | tracker | `frontier` | `{parent?, label?}` | `TicketBrief[]` | read |
 | tracker | `create` | `{title, body, type, parent?, labels?, fields?}` | `{key, url}` | colleague-write |
-| tracker | `update` | `{key, title?, body?, acceptance?, labels_add?, labels_remove?}` | `Ticket` | colleague-write |
-| tracker | `comment` | `{key, body}` | `{id, url}` | colleague-write |
+| tracker | `update` | `{key, title?, body?, acceptance?, labels_add?, labels_remove?, add?}` | `Ticket` | colleague-write |
+| tracker | `comment` | `{key, body}`, or `{key, form, <slots>}` | `{id, url}` | colleague-write. `form` is `ready`, `review`, `done`, `stuck`, `released`, `status` or `decision`; its slots are the `--form` flags in snake_case (`blocked_by`, `follow_up`), and the body is the text `--form` makes from them. A missing slot, an unknown form, or both `body` and `form` is TG-USE-001 |
 | tracker | `set_state` | `{key, state}`, `state` a neutral state | `{from, to}` | write. `state: "dropped"` refuses with exit 4, TG-TRK-007 |
 | tracker | `link` | `{key, kind: "blocks" \| "blocked_by" \| "relates" \| "parent", target}` | `{ok: true}` | write |
 | tracker | `attach` | `{key, kind: "change" \| "cr" \| "doc", url, title}` | `{ok: true}` | write |
@@ -199,16 +226,18 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
 | host | `cr_resolve` | `{id, thread}` | `{ok: true}` | write |
 | host | `job_log` | `{id, job}` | `{text}`, the last 200 lines | read |
 | host | `cr_merge` | `{id}` | `{sha}` | person. On this route it refuses with exit 4, TG-HOST-002 |
+| task | `done` | `{task, message, add?}` | `{task, commit, files, ticked, left, next}`, `commit` the full sha, `next` the next task id or `null` | write. Runs `topgun task done` in the working folder |
+| note | `write` | `{doing?, next?, ask?, answered?}`, a field left out keeps its text | `{written: true, path}`, or `{written: false, reason}` | write. Runs `topgun rtb note` in the working folder |
 
 `Ticket`, `TicketBrief`, `CR` and `Thread` are the records of CONVENTIONS §3 and §4, with the same field names. `null` is a valid output.
 
-*2. `topgun tracker <verb> --json` and `topgun host <verb> --json`.* The input object on stdin (`{}` when the verb takes none). Exit 0 with the output above. On a failure, a non-zero exit and:
+*2. `topgun api <namespace> <verb> --json`, and `topgun tracker <verb> --json` and `topgun host <verb> --json`.* The input object on stdin (`{}` when the verb takes none). For `tracker` and `host` the two shapes give the same stdout and exit, also with `--project` and `--mention`. The `task` and `note` routes take no flag beside `--json` (TG-USE-001). An unknown namespace is TG-USE-001, and its `fix` names the namespaces. The `task` and `note` inputs refuse an unknown field (TG-USE-001): no field sets the project, the home, the mission or the folder. `task.done` refuses as `topgun task done` does (TG-TASK-001 to -003, a voice refusal, a warning under `--deny-warnings`), with exit 1, and leaves the worktree, the index and `tasks.md` as they were. `note.write` exits 0 when the note is written, else as `topgun rtb note`, at least 1. Exit 0 with the output above. On a failure, a non-zero exit and:
 
 ```json
 { "error": { "code": "TG-TRK-002", "kind": "not_found", "message": "PROJ-12 not found in project ACME", "severity": "error", "why": "…", "fix": "topgun tracker search --text \"retry queue\"", "who": "agent" } }
 ```
 
-`code` and `message` are always there. `kind` is there for the five port failures: `unreachable`, `not_found`, `forbidden`, `invalid_transition`, `invalid_fields`. TG-TRK-010 (no login) has no `kind`, because no request reached the tracker. The other fields are the `--json` diagnostic fields (`severity, what, file, line, row, why, fix, who, run, data`), each when it is set. Exits: 1 for wrong input (TG-TRK-002, -004, -005, -006, -009, TG-HOST-003, -004, and a voice refusal TG-VOICE-001 or -003 from a write verb), 2 for usage (TG-USE-001: an unknown verb, or stdin that is not JSON), 3 for the environment (TG-TRK-001 `unreachable`, TG-TRK-003 `forbidden`, TG-TRK-010 no login), 4 for the person's act (TG-TRK-007, TG-HOST-002). Exit 3 also carries TG-VOICE-005 from a write verb: the voice check did not run. A write verb that gets TG-VOICE-005 sends nothing and returns it unchanged inside its own `error` object.
+`code` and `message` are always there. `kind` is there for the five port failures: `unreachable`, `not_found`, `forbidden`, `invalid_transition`, `invalid_fields`. TG-TRK-010 (no login) has no `kind`, because no request reached the tracker. The other fields are the `--json` diagnostic fields (`severity, what, file, line, row, why, fix, who, run, data`), each when it is set. Exits: 1 for wrong input (TG-TRK-002, -004, -005, -006, -009, -011, -012, -013, TG-HOST-003, -004, and a voice refusal TG-VOICE-001 or -003 from a write verb), 2 for usage (TG-USE-001: an unknown verb, or stdin that is not JSON), 3 for the environment (TG-TRK-001 `unreachable`, TG-TRK-003 `forbidden`, TG-TRK-010 no login), 4 for the person's act (TG-TRK-007, TG-HOST-002). Exit 3 also carries TG-VOICE-005 from a write verb: the voice check did not run. A write verb that gets TG-VOICE-005 sends nothing and returns it unchanged inside its own `error` object.
 
 *3. `topgun voice check --json`.* The text on stdin, UTF-8. Exit 0 when nothing refuses:
 
@@ -219,7 +248,7 @@ Every call writes one JSON value to stdout and nothing else there. Exit 0 only w
 `warnings` may be empty. TG-VOICE-002 is a warning and never a refusal. Exit 1 on a refusal:
 
 ```json
-{ "ok": false, "code": "TG-VOICE-001", "term": "Goose", "rule": "call_sign", "message": "company text names our tooling: \"Goose\"", "fix": "reword, for example \"found while building the change\"", "findings": [ { "code": "TG-VOICE-001", "term": "Goose", "rule": "call sign" } ] }
+{ "ok": false, "code": "TG-VOICE-001", "term": "Goose", "rule": "call_sign", "message": "company text names our tooling: \"Goose\"", "fix": "reword, for example \"found while building the change\"", "findings": [ { "code": "TG-VOICE-001", "term": "Goose", "rule": "call_sign" } ] }
 ```
 
 `code` names the first refusal. `findings` lists every one. A voice failure always carries `code` and `message`. `term` and `rule` are there for TG-VOICE-001 only. A TG-VOICE-005 refusal carries no `findings`, `term` or `rule`. Exit 2 is usage. Exit 3 when the check did not run: `ok` false, `code` TG-VOICE-005, `message` and `fix`.

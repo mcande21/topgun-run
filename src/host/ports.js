@@ -39,11 +39,12 @@ function isExecutable(p) {
  * @param {string} bin
  * @param {string[]} args
  * @param {string} stdin
+ * @param {string} [cwd] the working folder; the runner's own when absent
  * @returns {Promise<{ exit: number, stdout: string, stderr: string, json: any, parsed: boolean }>}
  */
-function invoke(bin, args, stdin) {
+function invoke(bin, args, stdin, cwd) {
   return new Promise((resolve) => {
-    const child = execFile(bin, args, { timeout: PORT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
+    const child = execFile(bin, args, { cwd, timeout: PORT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       const exit = err ? (typeof err.code === "number" ? err.code : 1) : 0;
       let json = null;
       let parsed = false;
@@ -72,15 +73,29 @@ export async function portSchema(bin) {
 }
 
 /**
+ * The worktrees of the repo that holds `cwd`, with the mission of each. `worktree` is shown as
+ * `<repo folder>/.claude/worktrees/<name>`, not as an absolute path. Exit 3 can still carry rows.
+ * @param {string} bin
+ * @param {string} cwd
+ * @returns {Promise<Array<{ worktree: string, mission: string | null, present: boolean }>>}
+ */
+export async function worktreeList(bin, cwd) {
+  const r = await invoke(bin, ["worktree", "list", "--json"], "", cwd);
+  const body = r.json?.body;
+  return (r.exit === 0 || r.exit === 3) && Array.isArray(body) ? body : [];
+}
+
+/**
  * @param {string} bin
  * @param {string} ns
  * @param {string} verb
  * @param {unknown} input
+ * @param {{ project: string, cwd: string }} session the session's project and the mission's folder, never the program's
  * @returns {Promise<{ ok: true, value: unknown, bytes: number } | { ok: false, exit: number, upstreamCode?: string, message: string, fix?: string, bytes: number }>}
  */
-export async function callPort(bin, ns, verb, input) {
-  const r = await invoke(bin, [ns, verb, "--json"], JSON.stringify(input ?? {}));
-  const bytes = r.stdout.length;
+export async function callPort(bin, ns, verb, input, { project, cwd }) {
+  const r = await invoke(bin, [ns, verb, "--json", "--project", project], JSON.stringify(input ?? {}), cwd);
+  const bytes = Buffer.byteLength(r.stdout);
   // `null` is a valid result (`host cr_find` with no match); only unparsable output fails.
   if (r.exit === 0 && r.parsed) return { ok: true, value: r.json, bytes };
   const err = r.json?.error;
@@ -91,9 +106,10 @@ export async function callPort(bin, ns, verb, input) {
  * Run the crate's voice check on text a colleague will read.
  * @param {string | null} bin
  * @param {string} text
+ * @param {string} cwd the mission's folder: the CLI takes the project's rules from its origin (it has no --project)
  * @returns {Promise<{ ok: true } | { ok: false, why: string, fix: string, upstreamCode?: string }>}
  */
-export async function voiceCheck(bin, text) {
+export async function voiceCheck(bin, text, cwd) {
   if (!bin) {
     return {
       ok: false,
@@ -101,7 +117,7 @@ export async function voiceCheck(bin, text) {
       fix: "Install topgun or pass --topgun <path>. Until then, colleague-visible writes refuse.",
     };
   }
-  const r = await invoke(bin, ["voice", "check", "--json"], text);
+  const r = await invoke(bin, ["voice", "check", "--json"], text, cwd);
   if (r.exit === 0 && r.json?.ok === true) return { ok: true };
   const j = r.json ?? {};
   const why = j.term ? `leaked term "${j.term}" (rule: ${j.rule ?? "unnamed"})` : `voice check failed: ${(j.message ?? r.stderr ?? `exit ${r.exit}`).slice(0, 500)}`;

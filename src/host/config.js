@@ -13,7 +13,8 @@ export const LIMITS = { timeoutMs: 30_000, maxTimeoutMs: 120_000, maxOutputChars
  * @typedef {{ type: "http", url: string } | { type: "stdio", command: string, args: string[], env?: Record<string, string> }} Transport
  * @typedef {{ name: string, transport: Transport, version: string, visibility: "public" | "company", auth: "none" | "key" | "oauth",
  *   keys: KeySpec[], portOwned: Record<string, string[]>, tools: Record<string, ToolDecl>, file: string, text: string }} Declaration
- * @typedef {{ tools: "*" | string[] }} ServerAllow
+ * @typedef {{ tools: "*" | string[], byDefault?: true }} ServerAllow
+ *   byDefault: a port the list does not name, offered by the runner
  * @typedef {{ id: string, servers: Record<string, ServerAllow>, person: string[], limits: typeof LIMITS, file: string, text: string }} Project
  */
 
@@ -80,7 +81,8 @@ export const DEFAULT_PROJECT_LIST = { servers: { context7: { tools: "*" } }, per
 
 /**
  * The project's list of servers and tools, person verbs and limits (C4). Every workbench of
- * the project sees every server on it. A project with no list yet gets the default list, written to disk
+ * the project sees every server on it. The tracker and host ports are on it unless the list names them.
+ * A project with no list yet gets the default list, written to disk
  * so the person can edit it.
  * @param {string} file the project list (see home.js projectListFile)
  * @param {string} id the project name
@@ -102,5 +104,8 @@ export function loadProject(file, id) {
   for (const [k, v] of Object.entries(lim)) need(Number.isInteger(v) && v > 0, file, `limits.${k} must be a positive integer`);
   lim.maxTimeoutMs = Math.min(lim.maxTimeoutMs, LIMITS.maxTimeoutMs);
   lim.timeoutMs = Math.min(lim.timeoutMs, lim.maxTimeoutMs);
-  return { id, servers: Object.assign(Object.create(null), w.servers), person: w.person ?? [], limits: lim, file, text };
+  const servers = Object.assign(Object.create(null), w.servers);
+  // the ports are offered by default; a list that names one keeps control of it. The file is not rewritten.
+  for (const ns of PORT_NAMESPACES) servers[ns] ??= { tools: "*", byDefault: true };
+  return { id, servers, person: w.person ?? [], limits: lim, file, text };
 }

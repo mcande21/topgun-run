@@ -83,6 +83,17 @@ Program output comes back framed: every line the program wrote starts with `| `,
 lines that start a section (`--- error`, `TG-RUN-…`). Control characters are stripped and this machine's
 paths are shown as `<home>`, `<tmp>` and `~`.
 
+Each write that left the runner gets one line after the report line, before the program's output:
+`write <class> <server>.<tool> <target> <outcome>`, where the target is the input's `key`, `id`, `source`
+or `branch`, with spaces shown as `_`. Reads and refused calls get none. When the lines alone would pass
+the output cap, the last ones become one `write ... <n> more writes not shown` line.
+
+A `tracker` or `host` call runs with the session's `--project`, in the worktree of the session's mission
+when one is found (from `--scope`, else from the launch's latest load), else in the folder the runner
+started in. A result over `maxResultBytes` (2,000,000 by default) is refused with `TG-RUN-009`. The
+catalogue is rebuilt when the `topgun` binary changes path, size or modification time; after a rebuild
+that keeps all three, run `topgun-run catalog`.
+
 ## Declaring a server
 
 One file per server in `<home>/servers/<name>.json`. See `examples/servers/`.
@@ -120,7 +131,8 @@ sees every server on it. It lives at `$TOPGUN_HOME/projects/<project>/run/server
 runner home is `$TOPGUN_HOME/run`), else at `<home>/projects/<project>/run/servers.json`. A project with no
 list yet gets one naming Context7, and a new home gets the Context7 declaration (`examples/servers/context7.json`).
 `servers` maps each server (and the port namespaces `tracker`, `host`) to `"*"` or a list of tool names (a
-trailing `*` matches a prefix); `person` adds person verbs as `server.tool`; `limits` may set `timeoutMs`
+trailing `*` matches a prefix). `tracker` and `host` are offered with every verb when the list does not name
+them, so a list only names one to narrow it; `person` adds person verbs as `server.tool`; `limits` may set `timeoutMs`
 (at most 120000), `maxOutputChars`, `maxCalls`, `maxResultBytes`. See `examples/projects/example/run/servers.json`.
 
 Then run `topgun-run check-server <name>`. It must pass all six steps (connect at the pin; list tools;
@@ -172,7 +184,7 @@ that without a token `check-server mcp-atlassian` stops at sign-in (TG-RUN-008) 
 
 ```
 bin/topgun-run          launcher: checks Node and Deno, starts the host
-src/host/               cli, mcp-server, context, home, config, connections, keys, policy, ports,
+src/host/               cli, mcp-server, context, home, config, connections, keys, policy, ports, mission,
                         catalog, schema (untrusted schema printer), typegen and typegen-worker,
                         verify-types, graph (module-graph gate), runner, sandbox, supervisor, watchdog,
                         scratch, report, untrusted, errors, probes, check-server

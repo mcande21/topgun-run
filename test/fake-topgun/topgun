@@ -3,9 +3,14 @@
 //   topgun schema [tracker|host|all] --json
 //   topgun tracker|host <verb> --json        input JSON on stdin
 //   topgun voice check --json                text on stdin
+//   topgun worktree list --json              the worktrees of the repo of the working folder; branch = mission
 // Verb names, classes, exit codes and error codes are the specification's (DESIGN §11, "The JSON contract").
+// `host whereami` and `host big` are the fake's own read verbs: the working folder and `--project`, and a
+// result of any size.
 // FAKE_TOPGUN_LOG: file each port call is logged to.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 
 const LEAKED = [
   { term: "Project Bluebird", rule: "no internal code names" },
@@ -47,6 +52,8 @@ const SCHEMA = {
     cr_resolve: verb("write", "Resolve a review thread the agent opened.", obj({ id: N, thread: S }, ["id", "thread"])),
     job_log: verb("read", "The last 200 lines of a job's log.", obj({ id: N, job: S }, ["id", "job"])),
     cr_merge: verb("person", "Merge a change request. The person's act.", obj({ id: N }, ["id"])),
+    whereami: verb("read", "The fake's working folder and project.", obj({})),
+    big: verb("read", "The letter x (or `letter`), `chars` times.", obj({ chars: N, letter: S }, ["chars"])),
   },
 };
 
@@ -65,7 +72,7 @@ if (cmd === "schema") {
 }
 if (cmd === "voice" && sub === "check") {
   const hits = LEAKED.filter((l) => stdin.includes(l.term));
-  log({ voice: hits.length ? "refused" : "ok" });
+  log({ voice: hits.length ? "refused" : "ok", cwd: process.cwd() });
   if (!hits.length) out({ ok: true, warnings: [] });
   const [h] = hits;
   out(
@@ -80,6 +87,26 @@ if (cmd === "voice" && sub === "check") {
     },
     1,
   );
+}
+if (cmd === "worktree" && sub === "list") {
+  let listed = "";
+  try {
+    listed = execFileSync("git", ["worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    out({ body: [], not_run: [{ what: "topgun worktree list", why: "the current folder is in no git repository" }] }, 3);
+  }
+  const [main, ...linked] = listed
+    .trim()
+    .split("\n\n")
+    .map((b) => ({ path: b.match(/^worktree (.*)$/m)?.[1] ?? "", branch: b.match(/^branch refs\/heads\/(.*)$/m)?.[1] ?? null }));
+  out({
+    body: linked.map((w) => ({
+      worktree: `${path.basename(main.path)}/.claude/worktrees/${path.basename(w.path)}`,
+      branch: w.branch,
+      mission: w.branch,
+      present: fs.existsSync(w.path),
+    })),
+  });
 }
 if ((cmd === "tracker" || cmd === "host") && Object.hasOwn(SCHEMA[cmd], sub ?? "")) {
   let input;
@@ -101,6 +128,8 @@ if ((cmd === "tracker" || cmd === "host") && Object.hasOwn(SCHEMA[cmd], sub ?? "
     if (sub === "search") out({ items: [], next_cursor: null });
   }
   if (cmd === "host") {
+    if (sub === "big") out({ text: (typeof input.letter === "string" ? input.letter : "x").repeat(Number(input.chars) || 0) });
+    if (sub === "whereami") out({ cwd: process.cwd(), project: process.argv.includes("--project") ? process.argv[process.argv.indexOf("--project") + 1] : null });
     if (sub === "repo") out({ web_url: "https://host.example/acme/api", default_branch: "main", integration_branch: "main", protected: ["main"] });
     if (sub === "cr_find") out(input.branch === "proj-7" || input.id === 7 ? { id: 7, url: "https://host.example/acme/api/7", head_sha: "3f9a2c1", source: "proj-7", target: "main", title: "A-7: Example change", body: "Ticket: https://tracker.example/A-7", state: "open" } : null);
     if (sub === "cr_merge") fail(4, "TG-HOST-002", "merging is the person's act", { who: "person" });
