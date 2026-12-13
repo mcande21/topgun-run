@@ -56,9 +56,25 @@ function checkPassed(serversDir, d) {
   }
 }
 
+/**
+ * The `topgun` binary as the cache sees it: resolved path, size and modification time, so a new build
+ * at the same path rebuilds the catalogue. A same-size rebuild in the same instant needs `catalog`.
+ * @param {string | null} bin
+ */
+function binaryId(bin) {
+  if (!bin) return "no-topgun";
+  try {
+    const real = fs.realpathSync(bin);
+    const s = fs.statSync(real);
+    return `${real}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return `${bin}:unreadable`;
+  }
+}
+
 /** @param {Ctx} ctx */
 function inputsHash(ctx) {
-  const parts = [ctx.project.text, ctx.topgun ?? "no-topgun", fs.readFileSync(PRELUDE, "utf8")];
+  const parts = [ctx.project.text, binaryId(ctx.topgun), fs.readFileSync(PRELUDE, "utf8")];
   for (const name of Object.keys(ctx.project.servers)) {
     if (PORT_NAMESPACES.includes(name)) continue;
     try {

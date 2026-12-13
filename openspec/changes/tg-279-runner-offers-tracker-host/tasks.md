@@ -13,7 +13,7 @@ Each task ends with `npm test` passing, and names the criterion of TG-279 it cov
 
 ## 3. The catalogue follows the CLI binary (AC4)
 
-- [ ] 3.1 AC4 · seam: `inputsHash` in `src/host/catalog.js` takes the resolved path, size and modification time of the `topgun` binary. Test: build the catalogue with a copy of the fake CLI, replace the copy with one whose schema has an extra tracker verb, and `search` lists the new verb. Check: `npm test`
+- [x] 3.1 AC4 · seam: `inputsHash` in `src/host/catalog.js` takes the resolved path, size and modification time of the `topgun` binary. Test: build the catalogue with a copy of the fake CLI, replace the copy with one whose schema has an extra tracker verb, and `search` lists the new verb. Check: `npm test`
 
 ## 4. Result cap and person verbs (AC5)
 
