@@ -47,3 +47,13 @@ test("AC5 a person verb is refused with TG-RUN-004 before any call, and the fix 
   assert.equal(t.portCalls().length, before, "a port call was made");
   assert.match(r.error.fix, /topgun host cr_merge --json --project proj\b/);
 });
+
+test("AC5 a quote in a person verb's input cannot end the quoted input of the command the person runs", async () => {
+  const r = await t.run(`return await host.crMerge({ id: 7, note: "'; touch pwned; echo '" } as any);`);
+  assert.equal(r.error?.code, "TG-RUN-004");
+  const quoted = r.error.fix.slice(r.error.fix.indexOf("<<< ") + 4);
+  // the shell reads '...' up to the next quote: the input must be quoted pieces and \' only, one word that reads back to the JSON
+  assert.match(quoted, /^(?:'[^']*'|\\')+$/, `the shell reads more than one quoted word: ${quoted}`);
+  const word = [...quoted.matchAll(/'([^']*)'|\\'/g)].map((m) => m[1] ?? "'").join("");
+  assert.deepEqual(JSON.parse(word), { id: 7, note: "'; touch pwned; echo '" });
+});
