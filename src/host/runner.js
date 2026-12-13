@@ -368,6 +368,9 @@ async function broker({ ctx, meta, mode, decls, server, tool, input, n, at, fold
 
   if (offered.kind === "port") {
     const r = await callPort(/** @type {string} */ (ctx.topgun), server, tool, input, { project: ctx.project.id, cwd: await folder() });
+    if (r.bytes > ctx.project.limits.maxResultBytes) {
+      return { bytes: r.bytes, error: runError("TG-RUN-009", { tool: name, at, why: `the result was ${r.bytes} bytes; the per-call cap is ${ctx.project.limits.maxResultBytes}`, fix: "Ask for less (a narrower query or a smaller page)." }) };
+    }
     if (r.ok) return { value: scrubDeep(r.value), bytes: r.bytes };
     // DESIGN §11: exit 4 is the person's act (TG-TRK-007, TG-HOST-002); a TG-VOICE code is a voice refusal.
     if (r.exit === 4) {

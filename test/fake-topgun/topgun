@@ -5,7 +5,8 @@
 //   topgun voice check --json                text on stdin
 //   topgun worktree list --json              the worktrees of the repo of the working folder; branch = mission
 // Verb names, classes, exit codes and error codes are the specification's (DESIGN §11, "The JSON contract").
-// `host whereami` is the fake's own read verb: it prints its working folder and `--project`.
+// `host whereami` and `host big` are the fake's own read verbs: the working folder and `--project`, and a
+// result of any size.
 // FAKE_TOPGUN_LOG: file each port call is logged to.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -52,6 +53,7 @@ const SCHEMA = {
     job_log: verb("read", "The last 200 lines of a job's log.", obj({ id: N, job: S }, ["id", "job"])),
     cr_merge: verb("person", "Merge a change request. The person's act.", obj({ id: N }, ["id"])),
     whereami: verb("read", "The fake's working folder and project.", obj({})),
+    big: verb("read", "The letter x, `chars` times.", obj({ chars: N }, ["chars"])),
   },
 };
 
@@ -126,6 +128,7 @@ if ((cmd === "tracker" || cmd === "host") && Object.hasOwn(SCHEMA[cmd], sub ?? "
     if (sub === "search") out({ items: [], next_cursor: null });
   }
   if (cmd === "host") {
+    if (sub === "big") out({ text: "x".repeat(Number(input.chars) || 0) });
     if (sub === "whereami") out({ cwd: process.cwd(), project: process.argv.includes("--project") ? process.argv[process.argv.indexOf("--project") + 1] : null });
     if (sub === "repo") out({ web_url: "https://host.example/acme/api", default_branch: "main", integration_branch: "main", protected: ["main"] });
     if (sub === "cr_find") out(input.branch === "proj-7" || input.id === 7 ? { id: 7, url: "https://host.example/acme/api/7", head_sha: "3f9a2c1", source: "proj-7", target: "main", title: "A-7: Example change", body: "Ticket: https://tracker.example/A-7", state: "open" } : null);
