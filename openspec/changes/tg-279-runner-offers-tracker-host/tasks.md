@@ -5,7 +5,7 @@ Each task ends with `npm test` passing, and names the criterion of TG-279 it cov
 ## 1. Port calls run in the mission's worktree (AC2)
 
 - [x] 1.1 AC2 · seam: the mission lookup in `src/host/` (scope, else the latest mission of the launch's load record, else none; worktree from `topgun worktree list --json`, checked and cached). Add `worktree list` and a test-only `host whereami` verb (prints its working folder and `--project`) to `test/fake-topgun/topgun`. Tests: scope names a mission → the worktree; scope names none and the load record names one → that worktree; unreadable record or no worktree → the start folder. Check: `npm test`
-- [ ] 1.2 AC2 · seam: `callPort` and `voiceCheck` in `src/host/ports.js` take the working folder and pass `--project <project>`; the broker in `src/host/runner.js` gives them the lookup's result. Test: a `run` that calls `host.whereami` prints the worktree and the session's project, also when the input holds a `project` field. Check: `npm test`
+- [x] 1.2 AC2 · seam: `callPort` and `voiceCheck` in `src/host/ports.js` take the working folder, and `callPort` passes `--project <project>` (`voice check` has no such flag; the CLI takes the project from the folder's origin); the broker in `src/host/runner.js` gives them the lookup's result. Test: a `run` that calls `host.whereami` prints the worktree and the session's project, also when the input holds a `project` field. Check: `npm test`
 
 ## 2. Tracker and host offered in every project (AC1)
 

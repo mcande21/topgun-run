@@ -11,6 +11,7 @@ import { scrub, scrubDeep } from "./keys.js";
 import { label, stripControl } from "./untrusted.js";
 import { decide } from "./policy.js";
 import { callPort } from "./ports.js";
+import { workFolder } from "./mission.js";
 import { appendRunLog, renderBody, reportLine } from "./report.js";
 import { denoCheck, runSandbox, sandboxEnv } from "./sandbox.js";
 import { SCRATCH_MAX_BYTES, SCRATCH_MAX_ENTRIES, inspectScratch, scratchDir } from "./scratch.js";
@@ -195,6 +196,10 @@ async function runProgram(ctx, { mode, code, scope, timeoutMs, env }, runId, st)
   const gen = genDir(ctx);
   /** Errors the host sent to the program, by call id: the only ToolErrors it will accept back. */
   const sent = new Map();
+  /** @type {Promise<string> | null} */
+  let found = null;
+  /** The mission's folder, where port calls and voice checks run: looked up once per run, on first use. */
+  const folder = () => (found ??= workFolder({ topgun: ctx.topgun, project: ctx.project.id, scope, start: process.cwd() }));
 
   try {
     for (const f of ["api.ts", "types.ts", "prelude.ts", "catalog.json"]) fs.copyFileSync(path.join(gen, f), path.join(runDir, f));
@@ -268,7 +273,7 @@ async function runProgram(ctx, { mode, code, scope, timeoutMs, env }, runId, st)
           answer = { denied: true, bytes: 0, error: runError("TG-RUN-009", { tool: `${server}.${tool}`, at, why: `the call's input is ${argsText.length} chars; the cap is ${ARGS_MAX}`, fix: "Send less in one call." }) };
         } else {
           try {
-            answer = await broker({ ctx, meta, mode, decls, server, tool, input: msg.args, n, at });
+            answer = await broker({ ctx, meta, mode, decls, server, tool, input: msg.args, n, at, folder });
           } catch (e) {
             answer = { bytes: 0, error: runError("TG-RUN-011", { tool: `${server}.${tool}`, at, why: scrub(String(/** @type {Error} */ (e).message ?? e)), fix: `Run topgun-run check-server ${server}.` }) };
           }
@@ -348,21 +353,21 @@ async function withRunStorage(denoDir, body) {
 /**
  * One call from the sandbox: policy first, then the server or the port. Results are scrubbed of keys.
  * @param {{ ctx: Ctx, meta: import("./catalog.js").Meta, mode: string, decls: Record<string, import("./config.js").Declaration>,
- *   server: string, tool: string, input: unknown, n: number, at: Position | null }} o
+ *   server: string, tool: string, input: unknown, n: number, at: Position | null, folder: () => Promise<string> }} o
  * @returns {Promise<{ value?: unknown, error?: RunError, denied?: boolean, bytes: number, price?: number }>}
  */
-async function broker({ ctx, meta, mode, decls, server, tool, input, n, at }) {
+async function broker({ ctx, meta, mode, decls, server, tool, input, n, at, folder }) {
   const name = `${server}.${tool}`;
   if (mode === "search") {
     return { denied: true, bytes: 0, error: runError("TG-RUN-002", { tool: name, at, why: "search makes no tool calls", fix: "Use run to call tools." }) };
   }
-  const refused = await decide({ meta, project: ctx.project, topgun: ctx.topgun, server, tool, input, callNumber: n, at });
+  const refused = await decide({ meta, project: ctx.project, topgun: ctx.topgun, server, tool, input, callNumber: n, at, folder });
   if (refused) return { denied: true, bytes: 0, error: refused };
   const offered = meta.offer[server];
   const t = offered.tools[tool];
 
   if (offered.kind === "port") {
-    const r = await callPort(/** @type {string} */ (ctx.topgun), server, tool, input);
+    const r = await callPort(/** @type {string} */ (ctx.topgun), server, tool, input, { project: ctx.project.id, cwd: await folder() });
     if (r.ok) return { value: scrubDeep(r.value), bytes: r.bytes };
     // DESIGN §11: exit 4 is the person's act (TG-TRK-007, TG-HOST-002); a TG-VOICE code is a voice refusal.
     if (r.exit === 4) {

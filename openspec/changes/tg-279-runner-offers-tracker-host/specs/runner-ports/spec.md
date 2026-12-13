@@ -22,7 +22,7 @@ The runner SHALL offer the `tracker` and `host` port namespaces in every project
 
 ### Requirement: Port calls run in the session's project and the mission's worktree
 
-Each port call and each voice check SHALL run with `--project <project of the session>` and with the worktree of the session's mission as its working folder. The program SHALL NOT be able to set the project, the mission or the working folder.
+Each port call SHALL run with `--project <project of the session>`, and each port call and each voice check SHALL run with the worktree of the session's mission as its working folder. The voice check takes no `--project`: the CLI takes the project from the origin of its working folder. The program SHALL NOT be able to set the project, the mission or the working folder.
 
 #### Scenario: A program tries to pick the project
 

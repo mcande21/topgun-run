@@ -70,7 +70,7 @@ if (cmd === "schema") {
 }
 if (cmd === "voice" && sub === "check") {
   const hits = LEAKED.filter((l) => stdin.includes(l.term));
-  log({ voice: hits.length ? "refused" : "ok" });
+  log({ voice: hits.length ? "refused" : "ok", cwd: process.cwd() });
   if (!hits.length) out({ ok: true, warnings: [] });
   const [h] = hits;
   out(
