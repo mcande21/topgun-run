@@ -121,7 +121,7 @@ export async function execute(ctx, o) {
   const runId = `r-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
   const lim = ctx.project.limits;
   /** @type {RunState} */
-  const st = { c: { calls: 0, errors: 0, denied: 0, bytesIn: 0, bytesOut: 0, ms: 0, cost: null, servers: Object.create(null) }, callLog: [], logs: [], result: undefined, error: null };
+  const st = { c: { calls: 0, errors: 0, denied: 0, bytesIn: 0, bytesOut: 0, ms: 0, cost: null, servers: Object.create(null) }, callLog: [], writes: [], logs: [], result: undefined, error: null };
   try {
     await withRunStorage(ctx.paths.denoDir, () => runProgram(ctx, o, runId, st));
   } catch (e) {
@@ -135,7 +135,8 @@ export async function execute(ctx, o) {
   const logs = st.logs.map(clean);
   const result = cleanDeep(st.result);
   const error = st.error ? { ...st.error, why: clean(st.error.why), fix: clean(st.error.fix) } : null;
-  const { body, warning, truncated, output } = renderBody({ logs, result, error, cap: lim.maxOutputChars });
+  const writes = st.writes.map((w) => ({ ...w, target: clean(w.target) }));
+  const { body, warning, truncated, output } = renderBody({ writes, logs, result, error, cap: lim.maxOutputChars });
   const c = st.c;
   c.bytesOut = body.length;
   c.ms = Date.now() - t0;
@@ -172,8 +173,20 @@ export async function execute(ctx, o) {
 
 /**
  * @typedef {{ c: import("./report.js").Counts, callLog: Array<{ n: number, server: string, tool: string, ms: number, bytes: number, outcome: string }>,
- *   logs: string[], result: unknown, error: RunError | null }} RunState
+ *   writes: import("./report.js").Write[], logs: string[], result: unknown, error: RunError | null }} RunState
  */
+
+const WRITE_CLASSES = ["write", "colleague-write"];
+
+/** What a write acts on: the input's key, id, source or branch, else `-`. Program text, so one short field. @param {unknown} input */
+function writeTarget(input) {
+  if (!input || typeof input !== "object") return "-";
+  for (const k of ["key", "id", "source", "branch"]) {
+    const v = /** @type {Record<string, unknown>} */ (input)[k];
+    if (typeof v === "string" || typeof v === "number") return label(String(v)) || "-";
+  }
+  return "-";
+}
 
 /**
  * Write the program, refuse what must not run, run it, and turn what came back into host facts.
@@ -267,13 +280,15 @@ async function runProgram(ctx, { mode, code, scope, timeoutMs, env }, runId, st)
         /** @type {Awaited<ReturnType<typeof broker>>} */
         let answer;
         const argsText = JSON.stringify(msg.args ?? {}) ?? "";
+        /** The class of the call once the broker sends it; null while it has not left the host. */
+        let sentClass = null;
         if (!server || !tool) {
           answer = { denied: true, bytes: 0, error: runError("TG-RUN-002", { tool: `${label(msg.server)}.${label(msg.tool)}`, at, why: "the call names no valid server and tool", fix: "Call a tool through its namespace; read the names with search." }) };
         } else if (argsText.length > ARGS_MAX) {
           answer = { denied: true, bytes: 0, error: runError("TG-RUN-009", { tool: `${server}.${tool}`, at, why: `the call's input is ${argsText.length} chars; the cap is ${ARGS_MAX}`, fix: "Send less in one call." }) };
         } else {
           try {
-            answer = await broker({ ctx, meta, mode, decls, server, tool, input: msg.args, n, at, folder });
+            answer = await broker({ ctx, meta, mode, decls, server, tool, input: msg.args, n, at, folder, sending: (cls) => (sentClass = cls) });
           } catch (e) {
             answer = { bytes: 0, error: runError("TG-RUN-011", { tool: `${server}.${tool}`, at, why: scrub(String(/** @type {Error} */ (e).message ?? e)), fix: `Run topgun-run check-server ${server}.` }) };
           }
@@ -290,6 +305,9 @@ async function runProgram(ctx, { mode, code, scope, timeoutMs, env }, runId, st)
           c.cost = (c.cost ?? 0) + answer.price;
         }
         st.callLog.push({ n, server: label(msg.server), tool: label(msg.tool), ms, bytes: answer.bytes, outcome: answer.error ? answer.error.code : "ok" });
+        if (sentClass && WRITE_CLASSES.includes(sentClass)) {
+          st.writes.push({ cls: sentClass, name: `${server}.${tool}`, target: writeTarget(msg.args), outcome: answer.error ? answer.error.code : "ok" });
+        }
         return answer.error ? { id, error: answer.error } : { id, value: answer.value };
       },
     });
@@ -353,10 +371,11 @@ async function withRunStorage(denoDir, body) {
 /**
  * One call from the sandbox: policy first, then the server or the port. Results are scrubbed of keys.
  * @param {{ ctx: Ctx, meta: import("./catalog.js").Meta, mode: string, decls: Record<string, import("./config.js").Declaration>,
- *   server: string, tool: string, input: unknown, n: number, at: Position | null, folder: () => Promise<string> }} o
+ *   server: string, tool: string, input: unknown, n: number, at: Position | null, folder: () => Promise<string>, sending: (cls: string) => void }} o
+ *   sending: told the call's class the moment the call leaves the host
  * @returns {Promise<{ value?: unknown, error?: RunError, denied?: boolean, bytes: number, price?: number }>}
  */
-async function broker({ ctx, meta, mode, decls, server, tool, input, n, at, folder }) {
+async function broker({ ctx, meta, mode, decls, server, tool, input, n, at, folder, sending }) {
   const name = `${server}.${tool}`;
   if (mode === "search") {
     return { denied: true, bytes: 0, error: runError("TG-RUN-002", { tool: name, at, why: "search makes no tool calls", fix: "Use run to call tools." }) };
@@ -367,7 +386,9 @@ async function broker({ ctx, meta, mode, decls, server, tool, input, n, at, fold
   const t = offered.tools[tool];
 
   if (offered.kind === "port") {
-    const r = await callPort(/** @type {string} */ (ctx.topgun), server, tool, input, { project: ctx.project.id, cwd: await folder() });
+    const cwd = await folder();
+    sending(t.class);
+    const r = await callPort(/** @type {string} */ (ctx.topgun), server, tool, input, { project: ctx.project.id, cwd });
     if (r.bytes > ctx.project.limits.maxResultBytes) {
       return { bytes: r.bytes, error: runError("TG-RUN-009", { tool: name, at, why: `the result was ${r.bytes} bytes; the per-call cap is ${ctx.project.limits.maxResultBytes}`, fix: "Ask for less (a narrower query or a smaller page)." }) };
     }
@@ -402,6 +423,7 @@ async function broker({ ctx, meta, mode, decls, server, tool, input, n, at, fold
     };
   }
   try {
+    sending(t.class);
     const res = await client.callTool({ name: tool, arguments: /** @type {any} */ (input ?? {}) });
     const bytes = JSON.stringify(res).length;
     if (bytes > ctx.project.limits.maxResultBytes) {

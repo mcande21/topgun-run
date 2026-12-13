@@ -22,7 +22,7 @@ Each task ends with `npm test` passing, and names the criterion of TG-279 it cov
 
 ## 5. The run report names each write (AC3)
 
-- [ ] 5.1 AC3 · seam: the report in `src/host/report.js`, fed the class and target of each sent call from the broker in `src/host/runner.js`. Tests: `tracker.read`, `tracker.set_state` and `tracker.comment` on one key → exactly two `write` lines naming the verb and the key; reads only → no `write` line; a refused person verb → no `write` line; the body stays inside the output cap. Check: `npm test`
+- [x] 5.1 AC3 · seam: the report in `src/host/report.js`, fed the class and target of each sent call from the broker in `src/host/runner.js`. Tests: `tracker.read`, `tracker.set_state` and `tracker.comment` on one key → exactly two `write` lines naming the verb and the key; reads only → no `write` line; a refused person verb → no `write` line; the body stays inside the output cap. Check: `npm test`
 
 ## 6. Documentation
 
