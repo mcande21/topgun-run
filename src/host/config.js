@@ -80,7 +80,8 @@ export const DEFAULT_PROJECT_LIST = { servers: { context7: { tools: "*" } }, per
 
 /**
  * The project's list of servers and tools, person verbs and limits (C4). Every workbench of
- * the project sees every server on it. A project with no list yet gets the default list, written to disk
+ * the project sees every server on it. The tracker and host ports are on it unless the list names them.
+ * A project with no list yet gets the default list, written to disk
  * so the person can edit it.
  * @param {string} file the project list (see home.js projectListFile)
  * @param {string} id the project name
@@ -102,5 +103,8 @@ export function loadProject(file, id) {
   for (const [k, v] of Object.entries(lim)) need(Number.isInteger(v) && v > 0, file, `limits.${k} must be a positive integer`);
   lim.maxTimeoutMs = Math.min(lim.maxTimeoutMs, LIMITS.maxTimeoutMs);
   lim.timeoutMs = Math.min(lim.timeoutMs, lim.maxTimeoutMs);
-  return { id, servers: Object.assign(Object.create(null), w.servers), person: w.person ?? [], limits: lim, file, text };
+  const servers = Object.assign(Object.create(null), w.servers);
+  // the ports are offered by default; a list that names one keeps control of it. The file is not rewritten.
+  for (const ns of PORT_NAMESPACES) servers[ns] ??= { tools: "*" };
+  return { id, servers, person: w.person ?? [], limits: lim, file, text };
 }

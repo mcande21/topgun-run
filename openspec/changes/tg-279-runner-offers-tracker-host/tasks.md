@@ -9,7 +9,7 @@ Each task ends with `npm test` passing, and names the criterion of TG-279 it cov
 
 ## 2. Tracker and host offered in every project (AC1)
 
-- [ ] 2.1 AC1 · seam: `loadProject` in `src/host/config.js` adds `tracker` and `host` with tools `"*"` when the list does not name them, without writing the file. Tests: a list naming only `context7` → `search` lists typed tracker and host verbs and the file is byte-identical; a list naming `tracker` with `["read"]` → only `tracker.read` of the tracker verbs. Check: `npm test`
+- [x] 2.1 AC1 · seam: `loadProject` in `src/host/config.js` adds `tracker` and `host` with tools `"*"` when the list does not name them, without writing the file. Tests: a list naming only `context7` → `search` lists typed tracker and host verbs and the file is byte-identical; a list naming `tracker` with `["read"]` → only `tracker.read` of the tracker verbs. Check: `npm test`
 
 ## 3. The catalogue follows the CLI binary (AC4)
 
