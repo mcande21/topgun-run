@@ -148,8 +148,30 @@ All JSON on stdout; exit 0 only when the outcome is ok. The home defaults to `$T
 set, else `~/.topgun-run`.
 
 What the runner calls in `topgun`: `topgun schema --json` (the types of the `tracker` and `host`
-namespaces), `topgun tracker|host <verb> --json` (input JSON on stdin), and `topgun voice check --json`
-(text on stdin). The tests use a fake `topgun` (`test/fake-topgun/topgun`) that follows this contract.
+namespaces), `topgun tracker|host <verb> --json --project <project>` (input JSON on stdin),
+`topgun voice check --json` (text on stdin) and `topgun worktree list --json`. The tests use a fake
+`topgun` (`test/fake-topgun/topgun`) that follows this contract.
+
+- **Offered by default.** When `topgun` is available, every project offers `tracker` and `host` with all
+  their verbs unless its list names them; a list that names one narrows it (`"tracker": { "tools": ["read"] }`, or `[]` for none). The
+  list file is never rewritten to add them.
+- **Where a port call runs.** The host alone sets the project and the working folder: `--project` is the
+  session's, whatever the program's input holds, and the folder is the worktree of the session's mission.
+  The mission is `--scope` when a worktree of the start folder's repo carries it, else the latest mission in
+  the launch's load record (`$TOPGUN_HOME/state/<project>/loads/$TOPGUN_LAUNCH_ID.json`), read on each run.
+  The worktree comes from `topgun worktree list --json` and must be a worktree of the same repo. With no
+  mission or no worktree, or when a read fails, the call runs in the runner's start folder. The voice check
+  runs in the same folder and takes no `--project`: `topgun` reads the project from the folder's origin.
+- **Result cap.** A port result over `limits.maxResultBytes` (default 2,000,000) is refused with
+  `TG-RUN-009`, naming its size and the cap, and never reaches the program. A person verb is refused with
+  `TG-RUN-004` before any call; its fix names the command with `--project`.
+- **Write lines.** After the report line, one line per call of class `write` or `colleague-write` that
+  left the host: `write <class> <server>.<tool> <target> <outcome>`. The target is the input's `key`,
+  `id`, `source` or `branch`, else `-`. Reads and refused calls add none. The lines come before the
+  program's output and count against the output cap; only the program's output is cut to fit.
+- **The catalogue follows the binary.** Its cache key holds the resolved path, size and modification time
+  of `topgun`, so a new build at the same path rebuilds it. A rebuild with the same size and the same
+  modification time is not seen: run `topgun-run catalog` to refresh it.
 
 **The JSON contract between `topgun` and `topgun-run`.** This block is the same, word for word, in `topgun`'s `docs/spec/RUST-CRATE.md` ("For the runner") and in `topgun-run`'s `docs/DESIGN.md` §11. Change both or neither.
 
