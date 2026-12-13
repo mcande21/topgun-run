@@ -29,3 +29,23 @@ test("AC4 a tracker verb added to the binary at the same path shows in search", 
   fs.writeFileSync(bin, src.replace(marker, `${marker}    watch: verb("read", "Watch a ticket.", obj({ key: S }, ["key"])),\n`));
   assert.ok((await search()).includes("tracker.watch"), "the new verb is missing: the catalogue was not rebuilt");
 });
+
+test("AC4 a binary whose schema fails does not force a rebuild on every run of a list that does not name the ports", async () => {
+  const bin = path.join(t.home, "bin-broken", "topgun");
+  fs.mkdirSync(path.dirname(bin));
+  fs.writeFileSync(bin, "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(bin, 0o755);
+  /** The catalogue meta of a project after one search with the broken binary. @param {string} project */
+  const metaOf = async (project) => {
+    const r = await t.cli(["search", "--project", project, "--json", "--topgun", bin], { stdin: `return catalog.length;` });
+    assert.equal(r.json?.outcome, "ok", r.stdout + r.stderr);
+    const metas = fs.readdirSync(t.home, { recursive: true, encoding: "utf8" }).filter((p) => p.endsWith(path.join(project, "meta.json")));
+    assert.equal(metas.length, 1, `meta files: ${metas.join(", ")}`);
+    const meta = JSON.parse(fs.readFileSync(path.join(t.home, metas[0]), "utf8"));
+    assert.ok(meta.servers.some((/** @type {any} */ s) => s.name === "tracker" && /^not offered/.test(s.status)), JSON.stringify(meta.servers));
+    return meta;
+  };
+  t.writeProject("noports", { "stub-a": { tools: "*" } });
+  assert.equal((await metaOf("noports")).retry, false, "a schema failure of a default port marks the catalogue for rebuild on every run");
+  assert.equal((await metaOf("proj")).retry, true, "a list that names the ports no longer retries the schema");
+});

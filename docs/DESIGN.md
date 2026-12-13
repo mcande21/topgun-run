@@ -167,8 +167,10 @@ namespaces), `topgun tracker|host <verb> --json --project <project>` (input JSON
   `TG-RUN-004` before any call; its fix names the command with `--project`.
 - **Write lines.** After the report line, one line per call of class `write` or `colleague-write` that
   left the host: `write <class> <server>.<tool> <target> <outcome>`. The target is the input's `key`,
-  `id`, `source` or `branch`, else `-`. Reads and refused calls add none. The lines come before the
-  program's output and count against the output cap; only the program's output is cut to fit.
+  `id`, `source` or `branch`, else `-`, with its spaces shown as `_`. Reads and refused calls add none. The
+  lines come before the program's output and count against the output cap; the program's output is cut to
+  fit first. When the lines alone would pass the cap, the last ones give way to one
+  `write ... <n> more writes not shown` line.
 - **The catalogue follows the binary.** Its cache key holds the resolved path, size and modification time
   of `topgun`, so a new build at the same path rebuilds it. A rebuild with the same size and the same
   modification time is not seen: run `topgun-run catalog` to refresh it.

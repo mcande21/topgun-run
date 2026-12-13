@@ -138,7 +138,8 @@ export async function buildCatalog(ctx, { requireCheck = true } = {}) {
         schema ??= await portSchema(ctx.topgun);
       } catch (e) {
         statuses.push({ name, kind: "port", status: `not offered: ${/** @type {Error} */ (e).message}` });
-        retry = true;
+        // a default port waits for a new binary (its identity is in the hash); a port the list names retries each run, as before
+        if (!allow.byDefault) retry = true;
         continue;
       }
       const verbs = Object.entries(schema[name] ?? {}).filter(([v]) => matches(allow.tools, v));

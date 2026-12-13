@@ -22,6 +22,19 @@ test("AC5 a port result over the cap is refused with TG-RUN-009, naming the size
   assert.match(r.result.why, /2000000/);
 });
 
+test("AC5 the cap counts bytes: a result under the cap in characters but over it in bytes is refused", async () => {
+  const r = await t.run(`
+    try {
+      const v = await host.big({ chars: 1_100_000, letter: "é" });
+      return { got: JSON.stringify(v).length };
+    } catch (e: any) {
+      return { code: e.code, why: e.why };
+    }`);
+  assert.equal(r.outcome, "ok", JSON.stringify(r.error));
+  assert.equal(r.result.code, "TG-RUN-009");
+  assert.match(r.result.why, /2200\d{3} bytes/);
+});
+
 test("AC5 a port result under the cap reaches the program", async () => {
   const r = await t.run(`return (await host.big({ chars: 1000 }) as any).text.length;`);
   assert.equal(r.result, 1000);

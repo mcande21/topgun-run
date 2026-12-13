@@ -183,7 +183,8 @@ function writeTarget(input) {
   if (!input || typeof input !== "object") return "-";
   for (const k of ["key", "id", "source", "branch"]) {
     const v = /** @type {Record<string, unknown>} */ (input)[k];
-    if (typeof v === "string" || typeof v === "number") return label(String(v)) || "-";
+    // one field: a space would let program text pass as the outcome
+    if (typeof v === "string" || typeof v === "number") return label(String(v)).replace(/ /g, "_") || "-";
   }
   return "-";
 }

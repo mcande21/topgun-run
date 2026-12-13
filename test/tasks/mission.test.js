@@ -77,6 +77,13 @@ test("AC2 a start folder outside any repository gives the start folder", async (
   assert.equal(await find({ scope: "a-1-scoped", start: outside }), outside);
 });
 
+test("AC2 a worktree list with malformed rows gives the start folder, not an error", async () => {
+  const bin = path.join(root, "odd-topgun");
+  fs.writeFileSync(bin, `#!/bin/sh\necho '{"body":[null,7,{"mission":"a-1-scoped","present":true,"worktree":null}]}'\n`);
+  fs.chmodSync(bin, 0o755);
+  assert.equal(await workFolder({ topgun: bin, project: "proj", scope: "a-9-odd", start: repo, env: {} }), repo);
+});
+
 test("AC2 no topgun gives the start folder", async () => {
   assert.equal(await workFolder({ topgun: null, project: "proj", scope: "a-1-scoped", start: repo, env: {} }), repo);
 });

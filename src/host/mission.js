@@ -29,12 +29,16 @@ export async function workFolder({ topgun, project, scope, start, env = process.
     if (hit && isDir(hit)) return hit;
     found.delete(`${start}\0${m}`);
     rows ??= await worktreeList(topgun, start);
-    const row = rows.find((r) => r.mission === m && r.present);
+    const row = rows.find((r) => r?.mission === m && r.present);
     const dir = row ? await checked(start, row.worktree) : null;
     if (dir) found.set(`${start}\0${m}`, dir);
     return dir;
   };
-  return (await worktreeOf(scope)) ?? (await worktreeOf(loadedMission(project, env))) ?? start;
+  try {
+    return (await worktreeOf(scope)) ?? (await worktreeOf(loadedMission(project, env))) ?? start;
+  } catch {
+    return start;
+  }
 }
 
 /**

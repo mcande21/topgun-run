@@ -95,7 +95,7 @@ export async function worktreeList(bin, cwd) {
  */
 export async function callPort(bin, ns, verb, input, { project, cwd }) {
   const r = await invoke(bin, [ns, verb, "--json", "--project", project], JSON.stringify(input ?? {}), cwd);
-  const bytes = r.stdout.length;
+  const bytes = Buffer.byteLength(r.stdout);
   // `null` is a valid result (`host cr_find` with no match); only unparsable output fails.
   if (r.exit === 0 && r.parsed) return { ok: true, value: r.json, bytes };
   const err = r.json?.error;

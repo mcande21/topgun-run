@@ -13,7 +13,8 @@ export const LIMITS = { timeoutMs: 30_000, maxTimeoutMs: 120_000, maxOutputChars
  * @typedef {{ type: "http", url: string } | { type: "stdio", command: string, args: string[], env?: Record<string, string> }} Transport
  * @typedef {{ name: string, transport: Transport, version: string, visibility: "public" | "company", auth: "none" | "key" | "oauth",
  *   keys: KeySpec[], portOwned: Record<string, string[]>, tools: Record<string, ToolDecl>, file: string, text: string }} Declaration
- * @typedef {{ tools: "*" | string[] }} ServerAllow
+ * @typedef {{ tools: "*" | string[], byDefault?: true }} ServerAllow
+ *   byDefault: a port the list does not name, offered by the runner
  * @typedef {{ id: string, servers: Record<string, ServerAllow>, person: string[], limits: typeof LIMITS, file: string, text: string }} Project
  */
 
@@ -105,6 +106,6 @@ export function loadProject(file, id) {
   lim.timeoutMs = Math.min(lim.timeoutMs, lim.maxTimeoutMs);
   const servers = Object.assign(Object.create(null), w.servers);
   // the ports are offered by default; a list that names one keeps control of it. The file is not rewritten.
-  for (const ns of PORT_NAMESPACES) servers[ns] ??= { tools: "*" };
+  for (const ns of PORT_NAMESPACES) servers[ns] ??= { tools: "*", byDefault: true };
   return { id, servers, person: w.person ?? [], limits: lim, file, text };
 }

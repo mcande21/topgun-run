@@ -58,7 +58,7 @@ The key takes the resolved path, size and modification time of the binary. Alter
 
 ### Write lines
 
-The broker records the class of each sent call. `report.js` renders one line per sent write: `write <class> <ns>.<verb> <target> <outcome>`. The target is the first of `key`, `id`, `source` or `branch` in the input, else `-`. At most 50 calls run (`limits.maxCalls`), so the lines stay short against the 8,000-character output cap. They go after the report line and before the program's output.
+The broker records the class of each sent call. `report.js` renders one line per sent write: `write <class> <ns>.<verb> <target> <outcome>`. The target is the first of `key`, `id`, `source` or `branch` in the input, else `-`, with spaces shown as `_` so program text cannot pass as the outcome field. They go after the report line and before the program's output. The program's output is cut first. A project can raise `maxCalls` and lower `maxOutputChars`, and MCP tool names can be long, so the lines alone can pass the cap: then the last ones give way to one `write ... <n> more writes not shown` line.
 
 ## Risks / Trade-offs
 

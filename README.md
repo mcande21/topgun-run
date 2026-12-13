@@ -85,7 +85,8 @@ paths are shown as `<home>`, `<tmp>` and `~`.
 
 Each write that left the runner gets one line after the report line, before the program's output:
 `write <class> <server>.<tool> <target> <outcome>`, where the target is the input's `key`, `id`, `source`
-or `branch`. Reads and refused calls get none.
+or `branch`, with spaces shown as `_`. Reads and refused calls get none. When the lines alone would pass
+the output cap, the last ones become one `write ... <n> more writes not shown` line.
 
 A `tracker` or `host` call runs with the session's `--project`, in the worktree of the session's mission
 when one is found (from `--scope`, else from the launch's latest load), else in the folder the runner
