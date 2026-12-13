@@ -39,11 +39,12 @@ function isExecutable(p) {
  * @param {string} bin
  * @param {string[]} args
  * @param {string} stdin
+ * @param {string} [cwd] the working folder; the runner's own when absent
  * @returns {Promise<{ exit: number, stdout: string, stderr: string, json: any, parsed: boolean }>}
  */
-function invoke(bin, args, stdin) {
+function invoke(bin, args, stdin, cwd) {
   return new Promise((resolve) => {
-    const child = execFile(bin, args, { timeout: PORT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
+    const child = execFile(bin, args, { cwd, timeout: PORT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       const exit = err ? (typeof err.code === "number" ? err.code : 1) : 0;
       let json = null;
       let parsed = false;
@@ -69,6 +70,19 @@ export async function portSchema(bin) {
   const r = await invoke(bin, ["schema", "--json"], "");
   if (r.exit !== 0 || !r.json || typeof r.json !== "object") throw new Error(`topgun schema failed (exit ${r.exit}): ${(r.stderr || r.stdout).slice(0, 500)}`);
   return r.json;
+}
+
+/**
+ * The worktrees of the repo that holds `cwd`, with the mission of each. `worktree` is shown as
+ * `<repo folder>/.claude/worktrees/<name>`, not as an absolute path. Exit 3 can still carry rows.
+ * @param {string} bin
+ * @param {string} cwd
+ * @returns {Promise<Array<{ worktree: string, mission: string | null, present: boolean }>>}
+ */
+export async function worktreeList(bin, cwd) {
+  const r = await invoke(bin, ["worktree", "list", "--json"], "", cwd);
+  const body = r.json?.body;
+  return (r.exit === 0 || r.exit === 3) && Array.isArray(body) ? body : [];
 }
 
 /**
