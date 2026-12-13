@@ -27,4 +27,4 @@ Each task ends with `npm test` passing, and names the criterion of TG-279 it cov
 ## 6. Documentation
 
 - [x] 6.1 AC1, AC2, AC3, AC4, AC5 · wiring: `docs/DESIGN.md` §11 prose and `README.md` say that tracker and host are offered by default, where a port call runs, the `write` lines, the binary in the cache key and its same-size limit. Check: `npm test`
-- [ ] 6.2 AC4 · wiring: copy the new "For the runner" block of the `topgun` specification (https://github.com/mcande21/topgun/issues/280) into the JSON contract block of `docs/DESIGN.md` §11, word for word. Needs that block merged in `topgun` first. Check: `diff` of the two blocks, extracted from `docs/DESIGN.md` and the `topgun` repo's `docs/spec/RUST-CRATE.md`, prints nothing
+- [x] 6.2 AC4 · wiring: copy the new "For the runner" block of the `topgun` specification (https://github.com/mcande21/topgun/issues/280) into the JSON contract block of `docs/DESIGN.md` §11, word for word. Needs that block merged in `topgun` first. Check: `diff` of the two blocks, extracted from `docs/DESIGN.md` and the `topgun` repo's `docs/spec/RUST-CRATE.md`, prints nothing
